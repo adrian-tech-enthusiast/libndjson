@@ -1,0 +1,4 @@
+# The libraries this one needs, in dependency order: name, tag, and public or private.
+libstr v3.0.0 public
+libfile v1.1.0 public
+libjson v2.0.0 public
