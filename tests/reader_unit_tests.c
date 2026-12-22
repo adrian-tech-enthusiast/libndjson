@@ -122,6 +122,7 @@ static const struct text_case text_cases[] = {
   {SIZE_MAX, "an empty line between two values", "1\n\n2\n", "1:1", 2, "line 2: it is empty"},
   {SIZE_MAX, "an empty line at the end", "1\n2\n\n", "1:1 2:2", 3, "line 3: it is empty"},
   {SIZE_MAX, "a CR alone on the last line", "1\n\r", "1:1", 2, "line 2: it is empty"},
+  {SIZE_MAX, "a line of one CR", "1\n\r\r\n", "1:1", 2, "line 2: it can't be read as one JSON value"},
   {SIZE_MAX, "an empty line after a byte-order mark", "\xEF\xBB\xBF\n1\n", "", 1, "line 1: it is empty"},
   {SIZE_MAX, "a zero byte before a value", "1\n@2\n", "1:1", 2, "line 2: it holds a zero byte"},
   {SIZE_MAX, "a zero byte after a value", "1\n2@\n3\n", "1:1", 2, "line 2: it holds a zero byte"},
@@ -401,13 +402,19 @@ static int check_ownership(void) {
 }
 
 /**
- * Lose the file after its first value.
+ * Lose a file after its first value.
+ *
+ * @param const char *text
+ *   The text of the file. Its first block, of three bytes, holds the first line.
+ * @param const char *place
+ *   Where the file is lost, for the names of the checks.
  *
  * @return int
  *   The number of checks that failed.
  */
-static int check_read_error(void) {
-  FILE *stream = open_file("1\n2\n3\n", 6);
+static int check_lost_file(const char *text, const char *place) {
+  size_t length = strlen(text);
+  FILE *stream = open_file(text, length);
   if (stream == NULL) {
     return report_check(SUBJECT, 0, "a temporary file can't be made");
   }
@@ -424,11 +431,27 @@ static int check_read_error(void) {
   enum ndjson_status status = ndjson_read_record(reader, &value);
   const char *error = ndjson_reader_error(reader);
   int is_as_expected = (first_status == NDJSON_RECORD) && (status == NDJSON_FAILURE) && (value == NULL);
-  int failures = report_check(SUBJECT, is_as_expected, "the file can't be read");
+  char name[MAX_NAME_LENGTH];
+  snprintf(name, sizeof(name), "the file can't be read %s", place);
+  int failures = report_check(SUBJECT, is_as_expected, name);
   int is_reason_right = (strcmp(error, "line 2: the file can't be read") == 0);
-  failures += report_check(SUBJECT, is_reason_right, "the reason when the file can't be read");
+  snprintf(name, sizeof(name), "the reason when the file can't be read %s", place);
+  failures += report_check(SUBJECT, is_reason_right, name);
   ndjson_reader_destroy(reader);
   fclose(lost_stream);
+  return failures;
+}
+
+/**
+ * Lose a file in the two places where it can happen. After a whole line, a file
+ * that was cut short looks like one that ends there.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_read_error(void) {
+  int failures = check_lost_file("1\n2\n3\n", "inside a line");
+  failures += check_lost_file("10\n2\n", "between two lines");
   return failures;
 }
 
