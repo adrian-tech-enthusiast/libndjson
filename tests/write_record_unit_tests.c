@@ -3,7 +3,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../include/ndjson.h"
+#include "allocation_wrapper.h"
+#include "report.h"
 #include "write_record_unit_tests.h"
+
+/**
+ * The function that these tests check.
+ */
+#define SUBJECT "ndjson_write_record()"
 
 /**
  * The room for what is read back: more than any test here writes.
@@ -67,26 +74,6 @@ static const struct value_case value_cases[] = {
 };
 
 /**
- * Print the result of one check.
- *
- * @param int has_passed
- *   1 when the check passed; otherwise 0.
- * @param const char *name
- *   What was checked.
- *
- * @return int
- *   0 when the check passed; otherwise 1.
- */
-static int report(int has_passed, const char *name) {
-  if (has_passed == 0) {
-    printf("[Failed] ndjson_write_record(): %s.\n", name);
-    return 1;
-  }
-  printf("[Passed] ndjson_write_record(): %s.\n", name);
-  return 0;
-}
-
-/**
  * Compare all that a stream holds with the bytes expected.
  *
  * @param FILE *stream
@@ -145,7 +132,7 @@ static int check_values(void) {
   for (size_t i = 0; i < case_count; i++) {
     struct json *value = json_decode(value_cases[i].json);
     int is_as_expected = (value != NULL) && (writes(value, 0, value_cases[i].expected) != 0);
-    failures += report(is_as_expected, value_cases[i].name);
+    failures += report_check(SUBJECT, is_as_expected, value_cases[i].name);
     json_destroy(value);
   }
   return failures;
@@ -166,7 +153,7 @@ static int check_line_break(const char *string, const char *name) {
   struct json *value = json_string(string);
   int is_as_expected = (value != NULL) && (writes(value, 1, "") != 0);
   json_destroy(value);
-  return report(is_as_expected, name);
+  return report_check(SUBJECT, is_as_expected, name);
 }
 
 /**
@@ -180,13 +167,13 @@ static int check_refusals(void) {
   failures += check_line_break("two\rlines", "a string with a CR");
   struct json *not_a_number = json_number(NAN);
   int is_as_expected = (not_a_number != NULL) && (writes(not_a_number, 1, "") != 0);
-  failures += report(is_as_expected, "a number that isn't finite");
+  failures += report_check(SUBJECT, is_as_expected, "a number that isn't finite");
   json_destroy(not_a_number);
   is_as_expected = writes(NULL, 1, "");
-  failures += report(is_as_expected, "the value is NULL");
+  failures += report_check(SUBJECT, is_as_expected, "the value is NULL");
   struct json *value = json_null();
   int status = ndjson_write_record(NULL, value);
-  failures += report((value != NULL) && (status == 1), "the stream is NULL");
+  failures += report_check(SUBJECT, (value != NULL) && (status == 1), "the stream is NULL");
   json_destroy(value);
   return failures;
 }
@@ -209,7 +196,7 @@ static int check_values_in_a_row(void) {
     status += ndjson_write_record(stream, second);
     status += ndjson_write_record(stream, first);
     int is_as_expected = (status == 0) && (holds(stream, "{\"id\":1}\n[2]\n{\"id\":1}\n") != 0);
-    failures = report(is_as_expected, "three values in a row");
+    failures = report_check(SUBJECT, is_as_expected, "three values in a row");
   }
   if (stream != NULL) {
     fclose(stream);
@@ -263,7 +250,7 @@ static int check_failed_writes(void) {
   const char *json = "{\"id\":7}";
   struct json *value = json_decode(json);
   if (value == NULL) {
-    return report(0, "a value for the full disk can't be made");
+    return report_check(SUBJECT, 0, "a value for the full disk can't be made");
   }
   // The line is the text and an LF.
   size_t line_length = strlen(json) + 1;
@@ -275,10 +262,33 @@ static int check_failed_writes(void) {
       is_each_reported = 0;
     }
   }
-  int failures = report(is_each_reported, "a full disk, at each byte");
+  int failures = report_check(SUBJECT, is_each_reported, "a full disk, at each byte");
   // With room for the whole line, only fclose() can see the full disk.
   int whole_status = write_to_full_disk(value, line_length);
-  failures += report((whole_status == 0), "a full disk behind a buffer with room for the line");
+  failures += report_check(SUBJECT, (whole_status == 0), "a full disk behind a buffer with room for the line");
+  json_destroy(value);
+  return failures;
+}
+
+/**
+ * Write a value when there is no memory left for its text.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_failed_allocation(void) {
+  FILE *stream = tmpfile();
+  if (stream == NULL) {
+    return report_check(SUBJECT, 0, "a temporary file can't be made");
+  }
+  struct json *value = json_decode("[1,2]");
+  allocation_wrapper_fail_call(1);
+  int status = ndjson_write_record(stream, value);
+  int call_count = allocation_wrapper_call_count();
+  allocation_wrapper_fail_call(0);
+  int is_as_expected = (status == 1) && (call_count == 1) && (holds(stream, "") != 0);
+  int failures = report_check(SUBJECT, is_as_expected, "there is no memory left for the text");
+  fclose(stream);
   json_destroy(value);
   return failures;
 }
@@ -288,6 +298,7 @@ int run_write_record_unit_tests(void) {
   int failures = check_values();
   failures += check_refusals();
   failures += check_values_in_a_row();
+  failures += check_failed_allocation();
   failures += check_failed_writes();
   if (failures > 0) {
     printf("%d checks of ndjson_write_record() failed.\n", failures);

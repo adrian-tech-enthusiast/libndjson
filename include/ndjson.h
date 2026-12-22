@@ -1,12 +1,39 @@
 /**
  * @file ndjson.h
- * @brief Write NDJSON files, one JSON value on each line.
+ * @brief Read and write NDJSON files, one JSON value on each line.
  */
 #ifndef NDJSON_H
 #define NDJSON_H
 
+#include <stddef.h>
 #include <stdio.h>
 #include <json.h>
+
+/**
+ * What ndjson_read_record() found.
+ */
+enum ndjson_status {
+
+  /**
+   * A value.
+   */
+  NDJSON_RECORD,
+
+  /**
+   * The end of the file: every line was read.
+   */
+  NDJSON_END,
+
+  /**
+   * A refusal; ndjson_reader_error() says why.
+   */
+  NDJSON_FAILURE
+};
+
+/**
+ * Reads the values of one open file, one line after another.
+ */
+struct ndjson_reader;
 
 /**
  * Write one value on one line, and end the line with an LF.
@@ -22,5 +49,72 @@
  *   one line, with nothing written; 1 when a write fails.
  */
 int ndjson_write_record(FILE *stream, struct json *value);
+
+/**
+ * Create a reader over an open file.
+ *
+ * @param FILE *stream
+ *   The file, at its start. The caller opens and closes it, and doesn't read
+ *   from it while the reader is in use: the reader is ahead of its values.
+ * @param size_t max_line_size
+ *   The most bytes a line may take, its line break not counted; at least 1.
+ *
+ * @return struct ndjson_reader*
+ *   The reader, which ndjson_reader_destroy() frees; NULL when an argument is
+ *   refused or there is no memory left.
+ */
+struct ndjson_reader *ndjson_reader_create(FILE *stream, size_t max_line_size);
+
+/**
+ * Read the value on the next line.
+ *
+ * After NDJSON_END or NDJSON_FAILURE, every later call gives the same answer. A
+ * NULL value_out is a failure like any other.
+ *
+ * @param struct ndjson_reader *reader
+ *   The reader.
+ * @param struct json **value_out
+ *   Receives the value, or NULL when there is none. The caller owns it and
+ *   frees it with json_destroy(); it stays valid after the reader is gone.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_RECORD, NDJSON_END or NDJSON_FAILURE.
+ */
+enum ndjson_status ndjson_read_record(struct ndjson_reader *reader, struct json **value_out);
+
+/**
+ * Tell which line the last value came from.
+ *
+ * A caller that finds something wrong with a value names its line with it.
+ *
+ * @param const struct ndjson_reader *reader
+ *   The reader.
+ *
+ * @return size_t
+ *   The line's number, from 1. After a refusal, the refused line; at the end of
+ *   the file, its last line. 0 before the first call, and for NULL.
+ */
+size_t ndjson_reader_line(const struct ndjson_reader *reader);
+
+/**
+ * Tell why the reader refused the file.
+ *
+ * @param const struct ndjson_reader *reader
+ *   The reader.
+ *
+ * @return const char*
+ *   The reason with its line, such as "line 3: it is empty", for the caller to
+ *   put into a message of its own; an empty text when nothing was refused. The
+ *   reader owns it.
+ */
+const char *ndjson_reader_error(const struct ndjson_reader *reader);
+
+/**
+ * Free a reader. The file stays open, and the values stay the caller's.
+ *
+ * @param struct ndjson_reader *reader
+ *   The reader; NULL does nothing.
+ */
+void ndjson_reader_destroy(struct ndjson_reader *reader);
 
 #endif // NDJSON_H
