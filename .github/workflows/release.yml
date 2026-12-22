@@ -1,0 +1,14 @@
+name: Release
+
+on:
+  release:
+    types:
+      - published
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    uses: adrian-tech-enthusiast/c-library-ci/.github/workflows/release.yml@9bc00abc18a3ebb99bdd76ba13aae3ca59ed6298  # v1.6.0
