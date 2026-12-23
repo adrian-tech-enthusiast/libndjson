@@ -36,20 +36,29 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 ## Installation
 
-There is no release yet. To build the library yourself, clone the repository, run
-`.github/build.sh`, and then `.github/build.sh install`, which writes to `/usr/local`, or to the
-folder in `PREFIX`:
+The newest version is on the
+[releases page](https://github.com/adrian-tech-enthusiast/libndjson/releases). After the four
+libraries above, these commands install version 1.0.0:
 
-```bash
-git clone https://github.com/adrian-tech-enthusiast/libndjson.git
-cd libndjson
-.github/build.sh
-sudo .github/build.sh install
-sudo ldconfig
-```
+1. Download the library and its header:
 
-To put the library into your program instead, link `libndjson.a`, and after it `libjson.a`,
-`libfile.a`, `libstr.a` and `liballocator.a`, in this order.
+   ```bash
+   VERSION=v1.0.0
+   sudo curl -fL https://github.com/adrian-tech-enthusiast/libndjson/releases/download/$VERSION/libndjson.so -o /usr/local/lib/libndjson.so
+   sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libndjson/$VERSION/include/ndjson.h -o /usr/local/include/ndjson.h
+   ```
+
+2. Tell the system where it is. The second command prints the path when it is found:
+
+   ```bash
+   sudo ldconfig
+   ldconfig -p | grep libndjson.so
+   ```
+
+To put the library into your program instead, link `libndjson.a` from the same release, and after it
+`libjson.a`, `libfile.a`, `libstr.a` and `liballocator.a`, in this order. To build the library
+yourself, clone the repository, run `.github/build.sh`, and then `sudo .github/build.sh install`,
+which writes to `/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
 
