@@ -1,6 +1,6 @@
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "description.h"
 
 /**
@@ -38,7 +38,7 @@ enum ndjson_status describe_all(struct ndjson_reader *reader, size_t max_count, 
     append(description, line);
     char *text = json_encode(value);
     append(description, text);
-    free(text);
+    allocator_free(text);
     json_destroy(value);
     status = ndjson_read_record(reader, &value);
   }

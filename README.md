@@ -13,15 +13,15 @@ add to a file without reading it, and read it back one value at a time.
   line's length. Lines end with an LF or a CRLF, the last one also with nothing, and a UTF-8
   byte-order mark at the start is dropped.
 - **Nothing skipped in silence:** an empty line, a line that isn't one JSON value, a zero byte or a
-  line over your limit ends the reading with a reason that names the line.
+  line over your limit ends the reading with a reason that names the line. A line that isn't JSON
+  also names the byte where it goes wrong.
 - **Large files:** a file is read in blocks, and the memory follows the longest line, not the file.
 - **One value, one line:** `ndjson_write_record()` writes a JSON value without spaces and ends its
-  line with an LF.
-- **Whole lines only:** a value that can't be written on one line is refused before the first byte
-  is written, and a write that fails gives an error.
-- **Built on libjson:** the values are its `struct json`. Two of the values that it can build are
-  refused: a number that isn't finite, which JSON doesn't have, and until libjson writes the escape,
-  a string with a line break.
+  line with an LF. A line break in a string is written as `\n` or `\r`.
+- **Whole lines only:** a value that JSON doesn't have, such as a number that isn't finite, is refused
+  before the first byte is written, and a write that fails gives an error.
+- **Built on libjson:** the values are its `struct json`.
+- **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
 
 ## Requirements
 
@@ -29,20 +29,26 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [2.0.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v2.0.0) or later | builds the values, reads them from a text and writes them as one |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [4.0.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v4.0.0) or later | builds the values, reads them from a text and writes them as one |
 | [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) and [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | the ones that libjson needs | |
 
 ## Installation
 
-There is no release yet. To build the library yourself, clone the repository and run
-`.github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`:
+There is no release yet. To build the library yourself, clone the repository, run
+`.github/build.sh`, and then `.github/build.sh install`, which writes to `/usr/local`, or to the
+folder in `PREFIX`:
 
 ```bash
 git clone https://github.com/adrian-tech-enthusiast/libndjson.git
 cd libndjson
+.github/build.sh
 sudo .github/build.sh install
 sudo ldconfig
 ```
+
+To put the library into your program instead, link `libndjson.a`, and after it `libjson.a`,
+`libfile.a`, `libstr.a` and `liballocator.a`, in this order.
 
 ## Usage
 
@@ -51,6 +57,7 @@ sudo ldconfig
 ```c
 #include <stdio.h>
 #include <stdlib.h>
+#include <allocator.h>
 #include <ndjson.h>
 
 int main(void) {
@@ -65,7 +72,7 @@ int main(void) {
   while (status == NDJSON_RECORD) {
     char *text = json_encode(value);
     printf("Line %zu: %s\n", ndjson_reader_line(reader), (text == NULL) ? "?" : text);
-    free(text);
+    allocator_free(text);
     // Each value is the caller's.
     json_destroy(value);
     status = ndjson_read_record(reader, &value);
@@ -99,8 +106,8 @@ Error: line 3: it is empty.
   gives the line for a message about it.
 - **The limit** counts the bytes of a line, its line break not included. Pass `SIZE_MAX` for no
   limit.
-- **Files from strangers:** keep the limit under 100,000 bytes for now. libjson 2.0.0 crashes on a
-  line of a million `[`, and no value has more levels than bytes.
+- **Files from strangers:** the limit keeps a line without an end from taking all the memory. A value
+  with more than 512 levels is refused, whatever the limit.
 
 ### Example: write two values
 
@@ -140,24 +147,12 @@ It prints:
 The library doesn't open or close files. When you close one that you wrote, check what `fclose()`
 returns: on a full disk, the error may show only there.
 
-### What waits for the next libjson
-
-libjson 2.0.0 keeps a string as it stands, in both directions, and skips some bytes that JSON
-refuses. The first release of libndjson waits for the libjson that follows JSON here. Until then:
-
-- **Writing:** a string that holds a line break is refused. One that holds a quote, a backslash or a
-  tab gives a line that other programs refuse or read as something else.
-- **Reading a string:** an escape such as `\n` stays two characters, a string with `\"` inside is
-  refused, and a line that holds one string without its closing quote is accepted.
-- **Reading a damaged line:** a control character or a byte above 127 between two values of an array
-  is skipped, so `[1,é2]` reads as `[1,2]`.
-
 ### Compiling
 
 Save the example as `my_program.c`, and link it with the library:
 
 ```bash
-gcc -o my_program my_program.c -lndjson -ljson
+gcc -o my_program my_program.c -lndjson -ljson -lallocator
 ```
 
 ## API

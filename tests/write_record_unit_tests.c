@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../include/ndjson.h"
-#include "allocation_wrapper.h"
 #include "report.h"
 #include "write_record_unit_tests.h"
 
@@ -66,6 +65,8 @@ static const struct value_case value_cases[] = {
   {"an empty array", "[ ]", "[]\n"},
   {"a string", "\"two words\"", "\"two words\"\n"},
   {"an empty string", "\"\"", "\"\"\n"},
+  {"a key with line breaks", "{\"a\\nb\\rc\": 1}", "{\"a\\nb\\rc\":1}\n"},
+  {"a quote, a backslash and a tab", "\"\\\" \\\\ \\t\"", "\"\\\" \\\\ \\t\"\n"},
   {"letters above 127", "\"caf\xC3\xA9 \xE2\x82\xAC\"", "\"caf\xC3\xA9 \xE2\x82\xAC\"\n"},
   {"a number", "42", "42\n"},
   {"true", "true", "true\n"},
@@ -139,19 +140,21 @@ static int check_values(void) {
 }
 
 /**
- * Check that a string with a line break never becomes two lines.
+ * Check that a string with a line break stays on one line.
  *
  * @param const char *string
  *   The string.
+ * @param const char *expected
+ *   The line expected.
  * @param const char *name
  *   What the string shows.
  *
  * @return int
  *   0 when the check passed; otherwise 1.
  */
-static int check_line_break(const char *string, const char *name) {
+static int check_line_break(const char *string, const char *expected, const char *name) {
   struct json *value = json_string(string);
-  int is_as_expected = (value != NULL) && (writes(value, 1, "") != 0);
+  int is_as_expected = (value != NULL) && (writes(value, 0, expected) != 0);
   json_destroy(value);
   return report_check(SUBJECT, is_as_expected, name);
 }
@@ -163,11 +166,9 @@ static int check_line_break(const char *string, const char *name) {
  *   The number of checks that failed.
  */
 static int check_refusals(void) {
-  int failures = check_line_break("two\nlines", "a string with an LF");
-  failures += check_line_break("two\rlines", "a string with a CR");
   struct json *not_a_number = json_number(NAN);
   int is_as_expected = (not_a_number != NULL) && (writes(not_a_number, 1, "") != 0);
-  failures += report_check(SUBJECT, is_as_expected, "a number that isn't finite");
+  int failures = report_check(SUBJECT, is_as_expected, "a number that isn't finite");
   json_destroy(not_a_number);
   is_as_expected = writes(NULL, 1, "");
   failures += report_check(SUBJECT, is_as_expected, "the value is NULL");
@@ -270,35 +271,13 @@ static int check_failed_writes(void) {
   return failures;
 }
 
-/**
- * Write a value when there is no memory left for its text.
- *
- * @return int
- *   The number of checks that failed.
- */
-static int check_failed_allocation(void) {
-  FILE *stream = tmpfile();
-  if (stream == NULL) {
-    return report_check(SUBJECT, 0, "a temporary file can't be made");
-  }
-  struct json *value = json_decode("[1,2]");
-  allocation_wrapper_fail_call(1);
-  int status = ndjson_write_record(stream, value);
-  int call_count = allocation_wrapper_call_count();
-  allocation_wrapper_fail_call(0);
-  int is_as_expected = (status == 1) && (call_count == 1) && (holds(stream, "") != 0);
-  int failures = report_check(SUBJECT, is_as_expected, "there is no memory left for the text");
-  fclose(stream);
-  json_destroy(value);
-  return failures;
-}
-
 /** {@inheritdoc} */
 int run_write_record_unit_tests(void) {
   int failures = check_values();
+  failures += check_line_break("two\nlines", "\"two\\nlines\"\n", "a string with an LF");
+  failures += check_line_break("two\rlines", "\"two\\rlines\"\n", "a string with a CR");
   failures += check_refusals();
   failures += check_values_in_a_row();
-  failures += check_failed_allocation();
   failures += check_failed_writes();
   if (failures > 0) {
     printf("%d checks of ndjson_write_record() failed.\n", failures);

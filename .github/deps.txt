@@ -1,4 +1,5 @@
 # The libraries this one needs, in dependency order: name, tag, and public or private.
-libstr v3.0.0 public
-libfile v1.1.0 public
-libjson v2.0.0 public
+liballocator v1.0.0 public
+libstr v4.0.0 public
+libfile v2.0.0 public
+libjson v4.0.0 public

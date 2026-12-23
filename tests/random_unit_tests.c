@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "../src/reader.h"
 #include "description.h"
 #include "random_unit_tests.h"
@@ -93,16 +94,15 @@ struct random_value {
 static const char *const scalars[] = {"null", "true", "false", "0", "7", "-12", "2850", "2.5", "-0.125", "\"\"", "{}", "[]"};
 
 /**
- * What the random strings are made of. A character that JSON writes as an
- * escape isn't among them.
+ * What the random strings are made of. The escapes are as libjson writes them.
  */
-static const char *const pieces[] = {"a", "bc", " ", ",", ":", "[", "}", "1", "\xC3\xA9", "\xE2\x82\xAC"};
+static const char *const pieces[] = {"a", "bc", " ", ",", ":", "[", "}", "1", "\xC3\xA9", "\xE2\x82\xAC", "\\n", "\\r", "\\t", "\\\"", "\\\\", "\\u0001"};
 
 /**
  * The parts of the random texts. The ones that make values are there several
  * times, so that enough of the texts are read to their end.
  */
-static const char text_bytes[] = {'1', '1', '2', '2', '[', '[', ']', ']', ',', '"', ' ', '\n', '\n', '\n', '\r', '\0', '{', '}', ':'};
+static const char text_bytes[] = {'1', '1', '1', '2', '2', '2', '[', '[', ']', ']', ',', '"', ' ', '\n', '\n', '\n', '\n', '\r', '\0', '{', '}', ':'};
 
 /**
  * Give the next random number, with the xorshift method of George Marsaglia.
@@ -216,7 +216,7 @@ static int is_value(struct json *value, const char *expected) {
     return 0;
   }
   int is_same = (strcmp(text, expected) == 0);
-  free(text);
+  allocator_free(text);
   return is_same;
 }
 

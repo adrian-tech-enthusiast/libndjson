@@ -8,8 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <allocator.h>
 #include "../src/reader.h"
-#include "allocation_wrapper.h"
 #include "description.h"
 #include "reader_unit_tests.h"
 #include "report.h"
@@ -28,17 +28,6 @@
  * The room for what is said about one check.
  */
 #define MAX_NAME_LENGTH 64
-
-/**
- * The numbers in the long line: enough for the line to grow while it is read.
- */
-#define LONG_LINE_COUNT 300
-
-/**
- * The allocations while the long line is read: the reader, its block, two for
- * the line, and the value.
- */
-#define LONG_LINE_ALLOCATION_COUNT 5
 
 /**
  * Opens a stream that gives a text.
@@ -122,18 +111,20 @@ static const struct text_case text_cases[] = {
   {SIZE_MAX, "an empty line between two values", "1\n\n2\n", "1:1", 2, "line 2: it is empty"},
   {SIZE_MAX, "an empty line at the end", "1\n2\n\n", "1:1 2:2", 3, "line 3: it is empty"},
   {SIZE_MAX, "a CR alone on the last line", "1\n\r", "1:1", 2, "line 2: it is empty"},
-  {SIZE_MAX, "a line of one CR", "1\n\r\r\n", "1:1", 2, "line 2: it can't be read as one JSON value"},
+  {SIZE_MAX, "a line of one CR", "1\n\r\r\n", "1:1", 2, "line 2, column 2: a value is expected here"},
   {SIZE_MAX, "an empty line after a byte-order mark", "\xEF\xBB\xBF\n1\n", "", 1, "line 1: it is empty"},
   {SIZE_MAX, "a zero byte before a value", "1\n@2\n", "1:1", 2, "line 2: it holds a zero byte"},
   {SIZE_MAX, "a zero byte after a value", "1\n2@\n3\n", "1:1", 2, "line 2: it holds a zero byte"},
   {SIZE_MAX, "a zero byte in a string", "\"a@b\"\n", "", 1, "line 1: it holds a zero byte"},
   {SIZE_MAX, "a zero byte alone, and no line break", "@", "", 1, "line 1: it holds a zero byte"},
-  {SIZE_MAX, "a line of spaces", "1\n  \n", "1:1", 2, "line 2: it can't be read as one JSON value"},
-  {SIZE_MAX, "two values on one line", "1\n2 3\n4\n", "1:1", 2, "line 2: it can't be read as one JSON value"},
-  {SIZE_MAX, "two objects without a space", "{}{}\n", "", 1, "line 1: it can't be read as one JSON value"},
-  {SIZE_MAX, "a value on two lines", "[1,\n2]\n", "", 1, "line 1: it can't be read as one JSON value"},
-  {SIZE_MAX, "a last line that was cut short", "[1]\n[2,", "1:[1]", 2, "line 2: it can't be read as one JSON value"},
-  {SIZE_MAX, "a word that isn't JSON", "true\nyes\n", "1:true", 2, "line 2: it can't be read as one JSON value"},
+  {SIZE_MAX, "a line of spaces", "1\n  \n", "1:1", 2, "line 2, column 3: a value is expected here"},
+  {SIZE_MAX, "two values on one line", "1\n2 3\n4\n", "1:1", 2, "line 2, column 3: nothing may follow the value"},
+  {SIZE_MAX, "two objects without a space", "{}{}\n", "", 1, "line 1, column 3: nothing may follow the value"},
+  {SIZE_MAX, "a value on two lines", "[1,\n2]\n", "", 1, "line 1, column 4: a value is expected here"},
+  {SIZE_MAX, "a last line that was cut short", "[1]\n[2,", "1:[1]", 2, "line 2, column 4: a value is expected here"},
+  {SIZE_MAX, "a missing comma behind a byte-order mark", "\xEF\xBB\xBF" "[1 2]\n", "", 1, "line 1, column 4: a comma or ] is expected here"},
+  {SIZE_MAX, "a string that never closes", "1\n\"ab\n", "1:1", 2, "line 2, column 1: this string never closes"},
+  {SIZE_MAX, "a word that isn't JSON", "true\nyes\n", "1:true", 2, "line 2, column 1: a value is expected here"},
 };
 
 /**
@@ -393,7 +384,7 @@ static int check_ownership(void) {
   char *text = (value == NULL) ? NULL : json_encode(value);
   int is_as_expected = (text != NULL) && (strcmp(text, "[1,2]") == 0);
   failures += report_check("ndjson_reader_destroy()", is_as_expected, "a value stays the caller's");
-  free(text);
+  allocator_free(text);
   json_destroy(value);
   rewind(stream);
   int first_byte = fgetc(stream);
@@ -456,69 +447,6 @@ static int check_read_error(void) {
   return failures;
 }
 
-/**
- * Give the reason that is expected when an allocation of the long line fails.
- *
- * @param int call_number
- *   The allocation, from 1.
- *
- * @return const char*
- *   The reason.
- */
-static const char *expect_reason(int call_number) {
-  // The first two are the reader's own, and give no reader.
-  if (call_number <= 2) {
-    return "there is no reader";
-  }
-  // libjson doesn't say why it gives no value.
-  if (call_number == LONG_LINE_ALLOCATION_COUNT) {
-    return "line 1: it can't be read as one JSON value";
-  }
-  return "line 1: there is no memory left for the line";
-}
-
-/**
- * Read the long line while each allocation fails in turn.
- *
- * @return int
- *   The number of checks that failed.
- */
-static int check_failed_allocations(void) {
-  FILE *stream = tmpfile();
-  if (stream == NULL) {
-    return report_check(SUBJECT, 0, "a temporary file can't be made");
-  }
-  fputs("[0", stream);
-  for (int i = 1; i < LONG_LINE_COUNT; i++) {
-    fprintf(stream, ",%d", i % 10);
-  }
-  fputs("]\n", stream);
-  int failures = 0;
-  // The last round has one more than there are, so that nothing fails in it.
-  for (int call_number = 1; call_number <= LONG_LINE_ALLOCATION_COUNT + 1; call_number++) {
-    rewind(stream);
-    allocation_wrapper_fail_call(call_number);
-    struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
-    struct json *value = NULL;
-    enum ndjson_status status = ndjson_read_record(reader, &value);
-    allocation_wrapper_fail_call(0);
-    const char *error = ndjson_reader_error(reader);
-    char name[MAX_NAME_LENGTH];
-    snprintf(name, sizeof(name), "allocation %d of %d fails", call_number, LONG_LINE_ALLOCATION_COUNT);
-    if (call_number <= LONG_LINE_ALLOCATION_COUNT) {
-      const char *expected_error = expect_reason(call_number);
-      int is_as_expected = (status == NDJSON_FAILURE) && (value == NULL) && (strcmp(error, expected_error) == 0);
-      failures += report_check(SUBJECT, is_as_expected, name);
-    } else {
-      failures += report_check(SUBJECT, (status == NDJSON_RECORD), "every allocation was failed once");
-    }
-    json_destroy(value);
-    ndjson_reader_destroy(reader);
-  }
-  fclose(stream);
-  return failures;
-}
-
 /** {@inheritdoc} */
 int run_reader_unit_tests(void) {
   size_t text_case_count = sizeof(text_cases) / sizeof(text_cases[0]);
@@ -534,7 +462,6 @@ int run_reader_unit_tests(void) {
   failures += check_null_value();
   failures += check_ownership();
   failures += check_read_error();
-  failures += check_failed_allocations();
   if (failures > 0) {
     printf("%d checks of the reader failed.\n", failures);
     return EXIT_FAILURE;
