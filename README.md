@@ -5,7 +5,9 @@
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libndjson/actions/workflows/unit-tests.yml) |
 
 A C library that reads and writes NDJSON files: one JSON value on each line, so that a program can
-add to a file without reading it, and read it back one value at a time.
+add to a file without reading it, and read it back one value at a time. It follows
+[NDJSON 1.0.0](https://github.com/ndjson/ndjson-spec), and each value is JSON as
+[RFC 8259](https://www.rfc-editor.org/rfc/rfc8259) defines it.
 
 ## Features
 
@@ -22,6 +24,20 @@ add to a file without reading it, and read it back one value at a time.
   before the first byte is written, and a write that fails gives an error.
 - **Built on libjson:** the values are its `struct json`.
 - **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
+
+## Standards and papers
+
+| Source | What the library takes from it | Where |
+|---|---|---|
+| [NDJSON 1.0.0](https://github.com/ndjson/ndjson-spec) (2014), sections 3.1 and 3.2 | one JSON text on each line, ended with an LF; a CRLF is read too | `ndjson_write_record()`, `ndjson_read_record()` |
+| [RFC 8259, The JavaScript Object Notation (JSON) Data Interchange Format](https://www.rfc-editor.org/rfc/rfc8259) (IETF, 2017, STD 90) | what one JSON text is; libjson reads and writes it. A reader may ignore a byte-order mark (section 8.1), and this one does at the start of a file | `ndjson_read_record()` |
+
+- **An empty line is refused,** with its number. Section 3.2 of NDJSON lets a reader skip it, and says
+  that this should be a setting. Here it is none.
+- **Nobody checks that a text is UTF-8,** which section 3.1 of NDJSON and section 8.1 of the RFC ask for.
+  The bytes of a string are read and written as they are.
+- **The reader takes more than the writer gives:** a last line without a line break, and a CR wherever
+  JSON allows a space.
 
 ## Requirements
 

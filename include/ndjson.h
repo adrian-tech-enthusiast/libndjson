@@ -3,6 +3,11 @@
  * @brief Read and write NDJSON files, one JSON value on each line.
  *
  * All memory comes from liballocator, also that of the values.
+ *
+ * @see NDJSON 1.0.0 (2014), sections 3.1 and 3.2:
+ *   https://github.com/ndjson/ndjson-spec
+ * @see RFC 8259, The JavaScript Object Notation (JSON) Data Interchange Format
+ *   (2017), for each value: https://www.rfc-editor.org/rfc/rfc8259
  */
 #ifndef NDJSON_H
 #define NDJSON_H
@@ -39,7 +44,8 @@ struct ndjson_reader;
 
 /**
  * Write one value on one line, and end the line with an LF. A line break in a
- * string or a key is written as \n or \r, so it doesn't end the line.
+ * string or a key is written as \n or \r, so it doesn't end the line. This is
+ * section 3.1 of NDJSON, but nobody checks that the strings are UTF-8.
  *
  * @param FILE *stream
  *   Where the line goes. The caller opens and closes it. When the disk is full,
@@ -71,6 +77,9 @@ struct ndjson_reader *ndjson_reader_create(FILE *stream, size_t max_line_size);
 
 /**
  * Read the value on the next line.
+ *
+ * A line ends with an LF or a CRLF, and one that isn't JSON is refused, as section
+ * 3.2 of NDJSON says. An empty line is refused too, where it allows to skip it.
  *
  * After NDJSON_END or NDJSON_FAILURE, every later call gives the same answer. A
  * NULL value_out is a failure like any other.
