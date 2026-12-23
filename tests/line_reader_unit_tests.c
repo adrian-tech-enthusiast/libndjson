@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../src/line_reader.h"
-#include "allocation_wrapper.h"
 #include "line_reader_unit_tests.h"
 #include "report.h"
 
@@ -27,6 +26,8 @@
 /**
  * Add a byte to a line, with no memory left.
  *
+ * @param struct allocator_counter *counter
+ *   The counter that is set as the allocator.
  * @param size_t line_length
  *   The bytes that the line holds already.
  * @param size_t line_capacity
@@ -35,7 +36,7 @@
  * @return int
  *   The number of allocations it asked for; -1 when it didn't fail.
  */
-static int count_allocations(size_t line_length, size_t line_capacity) {
+static int count_allocations(struct allocator_counter *counter, size_t line_length, size_t line_capacity) {
   struct ndjson_line_reader lines;
   if (ndjson_line_reader_init(&lines, stdin, 1, 1) != 0) {
     return -1;
@@ -43,21 +44,25 @@ static int count_allocations(size_t line_length, size_t line_capacity) {
   lines.line_length = line_length;
   lines.line_capacity = line_capacity;
   // The line doesn't exist, so nothing may be allocated or written.
-  allocation_wrapper_fail_call(1);
+  size_t earlier_call_count = allocator_counter_calls(counter);
+  allocator_counter_fail_from(counter, 1);
   int status = ndjson_line_reader_add(&lines, "a", 1);
-  int call_count = allocation_wrapper_call_count();
-  allocation_wrapper_fail_call(0);
+  allocator_counter_fail_none(counter);
+  size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
   ndjson_line_reader_clear(&lines);
-  return (status == 1) ? call_count : -1;
+  return (status == 1) ? (int)call_count : -1;
 }
 
 /**
  * Read lines of every length around the room of a line, each with a CR.
  *
+ * @param struct allocator_counter *counter
+ *   The counter that is set as the allocator.
+ *
  * @return int
  *   The number of checks that failed.
  */
-static int check_lengths(void) {
+static int check_lengths(struct allocator_counter *counter) {
   FILE *stream = tmpfile();
   if (stream == NULL) {
     return report_check("ndjson_line_reader_next()", 0, "a temporary file can't be made");
@@ -66,7 +71,7 @@ static int check_lengths(void) {
     fprintf(stream, "%0*d\r\n", length, 7);
   }
   rewind(stream);
-  allocation_wrapper_fail_call(0);
+  size_t earlier_call_count = allocator_counter_calls(counter);
   struct ndjson_line_reader lines;
   if (ndjson_line_reader_init(&lines, stream, SIZE_MAX, MAX_LINE_LENGTH) != 0) {
     fclose(stream);
@@ -77,7 +82,7 @@ static int check_lengths(void) {
     enum ndjson_line_result result = ndjson_line_reader_next(&lines);
     is_as_expected = (result == NDJSON_LINE_TEXT) && (lines.line_length == length) && (strlen(lines.line) == length);
   }
-  int call_count = allocation_wrapper_call_count();
+  size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
   ndjson_line_reader_clear(&lines);
   fclose(stream);
   int failures = report_check("ndjson_line_reader_next()", is_as_expected, "lines of every length, without their CR");
@@ -117,17 +122,19 @@ static int check_long_line(size_t block_size, const char *description) {
 }
 
 /** {@inheritdoc} */
-int run_line_reader_unit_tests(void) {
+int run_line_reader_unit_tests(struct allocator_counter *counter) {
   size_t half = SIZE_MAX / 2;
-  int call_count = count_allocations(half, half);
+  int call_count = count_allocations(counter, half, half);
   int failures = report_check(SUBJECT, (call_count == 1), "twice the room still has a size");
-  call_count = count_allocations(half + 1, half + 1);
+  call_count = count_allocations(counter, half + 1, half + 1);
   failures += report_check(SUBJECT, (call_count == 0), "twice the room has no size");
-  call_count = count_allocations(SIZE_MAX - 1, SIZE_MAX);
+  call_count = count_allocations(counter, SIZE_MAX - 1, SIZE_MAX);
   failures += report_check(SUBJECT, (call_count == 0), "the line and its zero byte have no size");
-  failures += check_lengths();
+  failures += check_lengths(counter);
   failures += check_long_line(1, "a line over the limit isn't kept, byte by byte");
   failures += check_long_line(MAX_LINE_LENGTH, "a line over the limit isn't kept, in large blocks");
+  size_t block_count = allocator_counter_blocks(counter);
+  failures += report_check("ndjson_line_reader_clear()", (block_count == 0), "no block is left");
   if (failures > 0) {
     printf("%d checks of the line reader failed.\n", failures);
     return EXIT_FAILURE;

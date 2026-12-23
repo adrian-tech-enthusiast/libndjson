@@ -1,5 +1,8 @@
-#include <stdlib.h>
+#include <stdint.h>
+#include <allocator.h>
 #include "reader.h"
+
+_Static_assert(SIZE_MAX <= UINT64_MAX, "libndjson needs a size_t of at most 64 bits: a reader's error text has room for numbers of 20 digits");
 
 /**
  * The number of bytes to read at a time: a few pages of memory, so that a large
@@ -8,51 +11,70 @@
 #define BLOCK_SIZE 16384
 
 /**
- * Say what is wrong with a line.
- *
- * @param enum ndjson_line_result result
- *   What the line is; not NDJSON_LINE_TOO_LONG, whose text has a number.
- *
- * @return const char*
- *   The reason, without the line.
+ * The room for the reason of a line that is too long: with a number of 20 digits,
+ * it takes 45 bytes.
  */
-static const char *describe_line(enum ndjson_line_result result) {
-  switch (result) {
-    case NDJSON_LINE_EMPTY:
-      return "it is empty";
-    case NDJSON_LINE_ZERO_BYTE:
-      return "it holds a zero byte";
-    case NDJSON_LINE_NO_MEMORY:
-      return "there is no memory left for the line";
-    case NDJSON_LINE_READ_ERROR:
-      return "the file can't be read";
-    default:
-      return "it can't be read as one JSON value";
-  }
-}
+#define LONG_LINE_REASON_SIZE 48
 
 /**
  * Refuse the file because of its last line, and keep the reason.
  *
  * @param struct ndjson_reader *reader
  *   The reader.
- * @param enum ndjson_line_result result
- *   What the line is; NDJSON_LINE_TEXT when its text is no JSON value.
+ * @param const char *reason
+ *   What is wrong, without the line. It has less than JSON_REASON_SIZE bytes.
  *
  * @return enum ndjson_status
  *   NDJSON_FAILURE.
  */
-static enum ndjson_status refuse_line(struct ndjson_reader *reader, enum ndjson_line_result result) {
-  const struct ndjson_line_reader *lines = &reader->lines;
+static enum ndjson_status refuse_line(struct ndjson_reader *reader, const char *reason) {
   reader->status = NDJSON_FAILURE;
-  if (result == NDJSON_LINE_TOO_LONG) {
-    // At most 72 bytes, with two numbers of 20 digits: that always fits.
-    (void)snprintf(reader->error, sizeof(reader->error), "line %zu: it is longer than %zu bytes", lines->line_number, lines->max_line_size);
-    return NDJSON_FAILURE;
+  // At most 27 bytes stand before the reason, so it always fits.
+  (void)snprintf(reader->error, sizeof(reader->error), "line %zu: %s", reader->lines.line_number, reason);
+  return NDJSON_FAILURE;
+}
+
+/**
+ * Refuse the file because its last line is over the limit.
+ *
+ * @param struct ndjson_reader *reader
+ *   The reader.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_FAILURE.
+ */
+static enum ndjson_status refuse_long_line(struct ndjson_reader *reader) {
+  char reason[LONG_LINE_REASON_SIZE];
+  (void)snprintf(reason, sizeof(reason), "it is longer than %zu bytes", reader->lines.max_line_size);
+  return refuse_line(reader, reason);
+}
+
+/**
+ * Decode the text of the last line, or refuse the file because of it.
+ *
+ * @param struct ndjson_reader *reader
+ *   The reader.
+ * @param struct json **value_out
+ *   Receives the value, or NULL when there is none.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_RECORD or NDJSON_FAILURE.
+ */
+static enum ndjson_status decode_line(struct ndjson_reader *reader, struct json **value_out) {
+  struct json_error error;
+  *value_out = json_decode_with_error(reader->lines.line, &error);
+  if (*value_out != NULL) {
+    return NDJSON_RECORD;
   }
-  const char *reason = describe_line(result);
-  // At most 64 bytes, with the longest reason.
-  (void)snprintf(reader->error, sizeof(reader->error), "line %zu: %s", lines->line_number, reason);
+  if (error.line == 0) {
+    // The text isn't wrong: the memory is missing.
+    return refuse_line(reader, error.reason);
+  }
+  // libjson got one line, and calls it line 1.
+  error.line = reader->lines.line_number;
+  reader->status = NDJSON_FAILURE;
+  // The room is enough for every error.
+  (void)json_error_text(&error, reader->error, sizeof(reader->error));
   return NDJSON_FAILURE;
 }
 
@@ -61,12 +83,12 @@ struct ndjson_reader *ndjson_reader_create_with_block(FILE *stream, size_t max_l
   if ((stream == NULL) || (max_line_size == 0) || (block_size == 0)) {
     return NULL;
   }
-  struct ndjson_reader *reader = malloc(sizeof(struct ndjson_reader));
+  struct ndjson_reader *reader = allocator_allocate(1, sizeof(struct ndjson_reader));
   if (reader == NULL) {
     return NULL;
   }
   if (ndjson_line_reader_init(&reader->lines, stream, max_line_size, block_size) != 0) {
-    free(reader);
+    allocator_free(reader);
     return NULL;
   }
   reader->status = NDJSON_RECORD;
@@ -98,18 +120,24 @@ enum ndjson_status ndjson_read_record(struct ndjson_reader *reader, struct json 
     return NDJSON_FAILURE;
   }
   enum ndjson_line_result result = ndjson_line_reader_next(&reader->lines);
-  if (result == NDJSON_LINE_END) {
-    reader->status = NDJSON_END;
-    return NDJSON_END;
+  switch (result) {
+    case NDJSON_LINE_TEXT:
+      return decode_line(reader, value_out);
+    case NDJSON_LINE_END:
+      reader->status = NDJSON_END;
+      return NDJSON_END;
+    case NDJSON_LINE_EMPTY:
+      return refuse_line(reader, "it is empty");
+    case NDJSON_LINE_ZERO_BYTE:
+      return refuse_line(reader, "it holds a zero byte");
+    case NDJSON_LINE_TOO_LONG:
+      return refuse_long_line(reader);
+    case NDJSON_LINE_NO_MEMORY:
+      return refuse_line(reader, "there is no memory left for the line");
+    case NDJSON_LINE_READ_ERROR:
+    default:
+      return refuse_line(reader, "the file can't be read");
   }
-  if (result != NDJSON_LINE_TEXT) {
-    return refuse_line(reader, result);
-  }
-  *value_out = json_decode(reader->lines.line);
-  if (*value_out == NULL) {
-    return refuse_line(reader, NDJSON_LINE_TEXT);
-  }
-  return NDJSON_RECORD;
 }
 
 /** {@inheritdoc} */
@@ -134,5 +162,5 @@ void ndjson_reader_destroy(struct ndjson_reader *reader) {
     return;
   }
   ndjson_line_reader_clear(&reader->lines);
-  free(reader);
+  allocator_free(reader);
 }

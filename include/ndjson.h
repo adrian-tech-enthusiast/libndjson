@@ -1,6 +1,8 @@
 /**
  * @file ndjson.h
  * @brief Read and write NDJSON files, one JSON value on each line.
+ *
+ * All memory comes from liballocator, also that of the values.
  */
 #ifndef NDJSON_H
 #define NDJSON_H
@@ -36,7 +38,8 @@ enum ndjson_status {
 struct ndjson_reader;
 
 /**
- * Write one value on one line, and end the line with an LF.
+ * Write one value on one line, and end the line with an LF. A line break in a
+ * string or a key is written as \n or \r, so it doesn't end the line.
  *
  * @param FILE *stream
  *   Where the line goes. The caller opens and closes it. When the disk is full,
@@ -45,8 +48,9 @@ struct ndjson_reader;
  *   The value. It stays the caller's, and isn't changed.
  *
  * @return int
- *   0 on success. 1 when an argument is NULL, or the value can't be encoded on
- *   one line, with nothing written; 1 when a write fails.
+ *   0 on success. 1 when an argument is NULL, when json_encode() refuses the value,
+ *   such as a number that isn't finite, or when there is no memory left; nothing is
+ *   written then. 1 also when a write fails.
  */
 int ndjson_write_record(FILE *stream, struct json *value);
 
@@ -104,8 +108,10 @@ size_t ndjson_reader_line(const struct ndjson_reader *reader);
  *
  * @return const char*
  *   The reason with its line, such as "line 3: it is empty", for the caller to
- *   put into a message of its own; an empty text when nothing was refused. The
- *   reader owns it.
+ *   put into a message of its own; an empty text when nothing was refused. A line
+ *   that isn't one JSON value also has the byte where it goes wrong, from 1, such
+ *   as "line 3, column 14: a comma or ] is expected here". A byte-order mark isn't
+ *   counted. The reader owns the text.
  */
 const char *ndjson_reader_error(const struct ndjson_reader *reader);
 

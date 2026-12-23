@@ -1,7 +1,10 @@
+#include <limits.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "line_reader.h"
+
+_Static_assert(CHAR_BIT == 8, "libndjson needs bytes of 8 bits: the byte-order mark is three of them");
 
 /**
  * The UTF-8 byte-order mark, which some programs write at the start of a file.
@@ -133,7 +136,7 @@ static enum ndjson_line_result check_line(struct ndjson_line_reader *lines) {
 int ndjson_line_reader_init(struct ndjson_line_reader *lines, FILE *stream, size_t max_line_size, size_t block_size) {
   // The first block holds as many bytes as the byte-order mark has.
   size_t capacity = (block_size < BYTE_ORDER_MARK_LENGTH) ? BYTE_ORDER_MARK_LENGTH : block_size;
-  lines->block = malloc(capacity);
+  lines->block = allocator_allocate(capacity, sizeof(char));
   if (lines->block == NULL) {
     return 1;
   }
@@ -196,7 +199,7 @@ int ndjson_line_reader_add(struct ndjson_line_reader *lines, const char *bytes, 
     capacity *= 2;
   }
   if (capacity > lines->line_capacity) {
-    char *line = realloc(lines->line, capacity);
+    char *line = allocator_resize(lines->line, capacity, sizeof(char));
     if (line == NULL) {
       return 1;
     }
@@ -211,8 +214,8 @@ int ndjson_line_reader_add(struct ndjson_line_reader *lines, const char *bytes, 
 
 /** {@inheritdoc} */
 void ndjson_line_reader_clear(struct ndjson_line_reader *lines) {
-  free(lines->block);
-  free(lines->line);
+  allocator_free(lines->block);
+  allocator_free(lines->line);
   lines->block = NULL;
   lines->line = NULL;
 }

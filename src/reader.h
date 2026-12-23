@@ -9,10 +9,10 @@
 #include "line_reader.h"
 
 /**
- * The room for the reason of a refusal: the longest one, with two numbers of 20
- * digits, takes 71 bytes.
+ * The room for the reason of a refusal. The longest ones come from libjson, which
+ * says how much they take.
  */
-#define NDJSON_READER_ERROR_SIZE 128
+#define NDJSON_READER_ERROR_SIZE JSON_ERROR_TEXT_SIZE
 
 /**
  * A reader: it gives the lines of a file to the JSON decoder.
