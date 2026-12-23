@@ -15,7 +15,7 @@ add to a file without reading it, and read it back one value at a time.
 - **Nothing skipped in silence:** an empty line, a line that isn't one JSON value, a zero byte or a
   line over your limit ends the reading with a reason that names the line. A line that isn't JSON
   also names the byte where it goes wrong.
-- **Large files:** a file is read in blocks, and the memory follows the longest line, not the file.
+- **Large files:** only one line is in memory at a time, whatever the size of the file.
 - **One value, one line:** `ndjson_write_record()` writes a JSON value without spaces and ends its
   line with an LF. A line break in a string is written as `\n` or `\r`.
 - **Whole lines only:** a value that JSON doesn't have, such as a number that isn't finite, is refused
@@ -31,7 +31,8 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 |---|---|---|
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
 | [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [4.0.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v4.0.0) or later | builds the values, reads them from a text and writes them as one |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) and [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | the ones that libjson needs | |
+| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v2.1.0) or later | reads the lines |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | the one that libjson and libfile need | |
 
 ## Installation
 
