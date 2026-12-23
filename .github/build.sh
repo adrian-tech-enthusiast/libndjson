@@ -10,12 +10,12 @@
 #
 # @usage
 #   .github/build.sh              # the library and its tests, into bin/
-#   .github/build.sh sanitizers   # or valgrind, or analyzer
+#   .github/build.sh sanitizers   # or valgrind, analyzer or coverage
 #
 # Environment:
 #   C_LIBRARY_CI_PATH  a local copy of c-library-ci to use instead
 
-COMMIT='9bc00abc18a3ebb99bdd76ba13aae3ca59ed6298';   # c-library-ci v1.6.0; the two workflows name the same one.
+COMMIT='bb02e4a0edc0c92254b2ddf329c9a16376fcd3d3';   # c-library-ci v1.9.0; the two workflows name the same one.
 REPOSITORY='https://github.com/adrian-tech-enthusiast/c-library-ci.git';
 FETCH_ATTEMPTS=3;   # The tries: a short network fault must not fail a job.
 
