@@ -8,7 +8,8 @@
 _Static_assert(SIZE_MAX <= UINT64_MAX, "libndjson needs a size_t of at most 64 bits: a reader's error text has room for numbers of 20 digits");
 
 /**
- * The UTF-8 byte-order mark, which some programs write at the start of a file.
+ * The UTF-8 byte-order mark, which some programs write at the start of a file. A
+ * reader may ignore it (RFC 8259, section 8.1).
  */
 #define BYTE_ORDER_MARK "\xEF\xBB\xBF"
 
@@ -131,6 +132,7 @@ static enum ndjson_status decode_text(struct ndjson_reader *reader, const char *
  *   NDJSON_RECORD or NDJSON_FAILURE.
  */
 static enum ndjson_status read_line(struct ndjson_reader *reader, char *line, size_t length, struct json **value_out) {
+  // An LF or a CRLF (NDJSON 1.0.0, section 3.2). The last line may have none.
   size_t text_length = length;
   if (line[text_length - 1] == '\n') {
     text_length--;
@@ -143,6 +145,7 @@ static enum ndjson_status read_line(struct ndjson_reader *reader, char *line, si
     return refuse_long_line(reader);
   }
   if (text_length == 0) {
+    // Section 3.2 would allow to skip it. But an empty line can be a lost value.
     return refuse_line(reader, "it is empty");
   }
   // The decoder would stop at a zero byte, and never see the rest.

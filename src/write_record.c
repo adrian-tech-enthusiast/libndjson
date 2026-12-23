@@ -2,7 +2,7 @@
 #include "../include/ndjson.h"
 
 /**
- * Write a text that takes one line, and an LF after it.
+ * Write a text that takes one line, and an LF after it (NDJSON 1.0.0, section 3.1).
  *
  * @param FILE *stream
  *   Where the line goes.
