@@ -58,8 +58,8 @@ int ndjson_write_record(FILE *stream, struct json *value);
  * Create a reader over an open file.
  *
  * @param FILE *stream
- *   The file, at its start. The caller opens and closes it, and doesn't read
- *   from it while the reader is in use: the reader is ahead of its values.
+ *   The file, at its start. The caller opens and closes it. After each value it
+ *   stands at the start of the next line.
  * @param size_t max_line_size
  *   The most bytes a line may take, its line break not counted; at least 1.
  *

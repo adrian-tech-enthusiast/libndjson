@@ -8,10 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
-#include "../src/reader.h"
+#include <test.h>
+#include "../include/ndjson.h"
 #include "description.h"
 #include "random_unit_tests.h"
-#include "report.h"
 
 /**
  * Where the random numbers start. Any number but 0 will do; a fixed one makes
@@ -51,9 +51,24 @@
 #define MAX_RANDOM_LENGTH 12
 
 /**
- * The largest of the small blocks that a random text is read in.
+ * The most bytes that a line of a random text may have, when it has a limit.
  */
-#define MAX_BLOCK_SIZE 5
+#define MAX_RANDOM_LIMIT 6
+
+/**
+ * The room for what a random text gives.
+ */
+#define MAX_ANSWER_LENGTH 256
+
+/**
+ * The byte-order mark, which some of the random texts start with.
+ */
+#define BYTE_ORDER_MARK "\xEF\xBB\xBF"
+
+/**
+ * The number of its bytes.
+ */
+#define BYTE_ORDER_MARK_LENGTH 3
 
 /**
  * The fewest random texts that must be read to their end with a value, and that
@@ -318,15 +333,15 @@ static int check_values(void) {
   const char *subject = "ndjson_write_record() and ndjson_read_record()";
   FILE *stream = tmpfile();
   if (stream == NULL) {
-    return report_check(subject, 0, "a temporary file can't be made");
+    return unit_test_report(subject, 0, "a temporary file can't be made");
   }
   int status = write_values(stream);
-  int failures = report_check(subject, (status == 0), "random values are written");
+  int failures = unit_test_report(subject, (status == 0), "random values are written");
   int is_as_expected = holds_texts(stream);
-  failures += report_check(subject, is_as_expected, "each line is the text of its value");
+  failures += unit_test_report(subject, is_as_expected, "each line is the text of its value");
   rewind(stream);
   size_t count = count_values_back(stream);
-  failures += report_check(subject, (count == VALUE_COUNT), "random values come back");
+  failures += unit_test_report(subject, (count == VALUE_COUNT), "random values come back");
   fclose(stream);
   return failures;
 }
@@ -338,31 +353,141 @@ static int check_values(void) {
  *   The text.
  * @param size_t length
  *   The length of the text.
- * @param size_t block_size
- *   The number of bytes to read at a time.
+ * @param size_t max_line_size
+ *   The most bytes a line may take.
  * @param struct description *description
- *   Receives the values, and the reason of a refusal after them.
+ *   Receives the values, and the line and the reason of the last answer after them.
  *
  * @return enum ndjson_status
  *   The last answer; NDJSON_RECORD when the text can't be opened.
  */
-static enum ndjson_status describe_text(char *text, size_t length, size_t block_size, struct description *description) {
+static enum ndjson_status describe_text(char *text, size_t length, size_t max_line_size, struct description *description) {
   FILE *stream = fmemopen(text, length, "r");
   if (stream == NULL) {
     return NDJSON_RECORD;
   }
-  struct ndjson_reader *reader = ndjson_reader_create_with_block(stream, SIZE_MAX, block_size);
+  struct ndjson_reader *reader = ndjson_reader_create(stream, max_line_size);
   enum ndjson_status status = describe_all(reader, MAX_RANDOM_LENGTH, description);
+  size_t line = ndjson_reader_line(reader);
   const char *error = ndjson_reader_error(reader);
   size_t room = sizeof(description->text) - description->length;
-  snprintf(description->text + description->length, room, " %s", error);
+  snprintf(description->text + description->length, room, " %zu %s", line, error);
   ndjson_reader_destroy(reader);
   fclose(stream);
   return status;
 }
 
 /**
- * Read random texts in small blocks and in one, and compare the answers.
+ * Say what a line of a text gives, by the rules of the format.
+ *
+ * @param const char *line
+ *   The line, without its line break and with a zero byte after it.
+ * @param size_t length
+ *   The number of its bytes.
+ * @param size_t line_number
+ *   Its number, from 1.
+ * @param size_t max_line_size
+ *   The most bytes a line may take.
+ * @param char *answer
+ *   Receives the text of its value, or the reason of the refusal;
+ *   MAX_ANSWER_LENGTH bytes fit.
+ *
+ * @return int
+ *   1 when it holds a value; 0 when it is refused.
+ */
+static int expect_line(const char *line, size_t length, size_t line_number, size_t max_line_size, char *answer) {
+  if (length > max_line_size) {
+    snprintf(answer, MAX_ANSWER_LENGTH, "line %zu: it is longer than %zu bytes", line_number, max_line_size);
+    return 0;
+  }
+  if (length == 0) {
+    snprintf(answer, MAX_ANSWER_LENGTH, "line %zu: it is empty", line_number);
+    return 0;
+  }
+  if (strlen(line) != length) {
+    snprintf(answer, MAX_ANSWER_LENGTH, "line %zu: it holds a zero byte", line_number);
+    return 0;
+  }
+  struct json_error error;
+  struct json *value = json_decode_with_error(line, &error);
+  if (value == NULL) {
+    snprintf(answer, MAX_ANSWER_LENGTH, "line %zu, column %zu: %s", line_number, error.column, error.reason);
+    return 0;
+  }
+  char *text = json_encode(value);
+  snprintf(answer, MAX_ANSWER_LENGTH, "%s", text);
+  allocator_free(text);
+  json_destroy(value);
+  return 1;
+}
+
+/**
+ * Say what a whole text gives: cut it into its lines in memory, which is another
+ * way than the reader's.
+ *
+ * @param const char *text
+ *   The text.
+ * @param size_t length
+ *   The length of the text.
+ * @param size_t max_line_size
+ *   The most bytes a line may take.
+ * @param char *description
+ *   Receives the same as describe_text() gives; MAX_ANSWER_LENGTH bytes fit.
+ */
+static void expect_text(const char *text, size_t length, size_t max_line_size, char *description) {
+  size_t start = ((length >= BYTE_ORDER_MARK_LENGTH) && (memcmp(text, BYTE_ORDER_MARK, BYTE_ORDER_MARK_LENGTH) == 0)) ? BYTE_ORDER_MARK_LENGTH : 0;
+  size_t line_count = 0;
+  size_t used = 0;
+  int is_value = 1;
+  char answer[MAX_ANSWER_LENGTH] = "";
+  description[0] = '\0';
+  while ((start < length) && (is_value != 0)) {
+    char line[MAX_RANDOM_LENGTH + 1] = "";
+    const char *line_feed = memchr(text + start, '\n', length - start);
+    size_t line_length = (line_feed == NULL) ? (length - start) : (size_t)(line_feed - (text + start));
+    memcpy(line, text + start, line_length);
+    start += line_length + 1;
+    if ((line_length > 0) && (line[line_length - 1] == '\r')) {
+      line_length--;
+      line[line_length] = '\0';
+    }
+    line_count++;
+    is_value = expect_line(line, line_length, line_count, max_line_size, answer);
+    if (is_value != 0) {
+      const char *separator = (line_count > 1) ? " " : "";
+      used += (size_t)snprintf(description + used, MAX_ANSWER_LENGTH - used, "%s%zu:%s", separator, line_count, answer);
+    }
+  }
+  const char *reason = (is_value != 0) ? "" : answer;
+  snprintf(description + used, MAX_ANSWER_LENGTH - used, " %zu %s", line_count, reason);
+}
+
+/**
+ * Make a random text. One in eight starts with a byte-order mark.
+ *
+ * @param uint32_t *state
+ *   The random numbers.
+ * @param char *text
+ *   Receives the text; MAX_RANDOM_LENGTH bytes fit.
+ *
+ * @return size_t
+ *   The length of the text, at least 1.
+ */
+static size_t make_text(uint32_t *state, char *text) {
+  size_t length = choose(state, MAX_RANDOM_LENGTH) + 1;
+  for (size_t i = 0; i < length; i++) {
+    text[i] = text_bytes[choose(state, sizeof(text_bytes))];
+  }
+  size_t kind = choose(state, 8);
+  if ((kind == 0) && (length >= BYTE_ORDER_MARK_LENGTH)) {
+    memcpy(text, BYTE_ORDER_MARK, BYTE_ORDER_MARK_LENGTH);
+  }
+  return length;
+}
+
+/**
+ * Read random texts, half of them with a limit, and compare the answers with the
+ * rules.
  *
  * @return int
  *   The number of checks that failed.
@@ -374,25 +499,26 @@ static int check_texts(void) {
   size_t difference_count = 0;
   for (size_t i = 0; i < TEXT_COUNT; i++) {
     char text[MAX_RANDOM_LENGTH];
-    size_t length = choose(&state, MAX_RANDOM_LENGTH) + 1;
-    for (size_t j = 0; j < length; j++) {
-      text[j] = text_bytes[choose(&state, sizeof(text_bytes))];
+    size_t length = make_text(&state, text);
+    size_t limit = choose(&state, 2 * MAX_RANDOM_LIMIT) + 1;
+    size_t max_line_size = (limit > MAX_RANDOM_LIMIT) ? SIZE_MAX : limit;
+    struct description description;
+    char expected[MAX_ANSWER_LENGTH];
+    enum ndjson_status status = describe_text(text, length, max_line_size, &description);
+    expect_text(text, length, max_line_size, expected);
+    read_count += (status == NDJSON_END);
+    refused_count += (status == NDJSON_FAILURE);
+    if (strcmp(description.text, expected) != 0) {
+      difference_count++;
+      printf("Text %zu gives \"%s\", and not \"%s\".\n", i, description.text, expected);
     }
-    size_t block_size = choose(&state, MAX_BLOCK_SIZE) + 1;
-    struct description in_small_blocks;
-    struct description in_one_block;
-    enum ndjson_status small_status = describe_text(text, length, block_size, &in_small_blocks);
-    enum ndjson_status one_status = describe_text(text, length, MAX_RANDOM_LENGTH, &in_one_block);
-    read_count += (one_status == NDJSON_END);
-    refused_count += (one_status == NDJSON_FAILURE);
-    difference_count += (small_status != one_status) || (strcmp(in_small_blocks.text, in_one_block.text) != 0);
   }
   printf("Of %d random texts, %zu are read and %zu are refused.\n", TEXT_COUNT, read_count, refused_count);
-  int failures = report_check("ndjson_read_record()", (difference_count == 0), "random texts, whatever the size of a block");
+  int failures = unit_test_report("ndjson_read_record()", (difference_count == 0), "random texts, as the rules say");
   int is_both_sided = (read_count >= MIN_TEXT_COUNT) && (refused_count >= MIN_TEXT_COUNT);
-  failures += report_check("ndjson_read_record()", is_both_sided, "enough random texts of each kind");
+  failures += unit_test_report("ndjson_read_record()", is_both_sided, "enough random texts of each kind");
   int is_each_answered = (read_count + refused_count == TEXT_COUNT);
-  failures += report_check("ndjson_read_record()", is_each_answered, "each random text is read or refused");
+  failures += unit_test_report("ndjson_read_record()", is_each_answered, "each random text is read or refused");
   return failures;
 }
 

@@ -3,7 +3,6 @@
 #include <allocator.h>
 #include <allocator_counter.h>
 #include "allocation_unit_tests.h"
-#include "line_reader_unit_tests.h"
 #include "random_unit_tests.h"
 #include "reader_unit_tests.h"
 #include "write_record_unit_tests.h"
@@ -44,9 +43,6 @@ int main(void) {
     }
   }
 
-  // These two make allocations fail.
-  if (run_line_reader_unit_tests(&counter) != EXIT_SUCCESS) {
-    return EXIT_FAILURE;
-  }
+  // This one makes allocations fail.
   return run_allocation_unit_tests(&counter);
 }

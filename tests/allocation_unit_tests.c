@@ -3,9 +3,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
+#include <test.h>
 #include "../include/ndjson.h"
 #include "allocation_unit_tests.h"
-#include "report.h"
 
 /**
  * The letters of the long string: more than the room for the first line, so that
@@ -174,17 +174,13 @@ static enum job_result read_long_string(FILE *stream) {
  *   How the job ended.
  */
 static enum job_result read_long_file(void) {
-  FILE *stream = tmpfile();
+  char line[LONG_LINE_SIZE];
+  write_long_line(line);
+  FILE *stream = unit_test_open_text(line, LONG_LINE_SIZE - 1);
   if (stream == NULL) {
     return JOB_WRONG;
   }
-  char line[LONG_LINE_SIZE];
-  write_long_line(line);
-  enum job_result result = JOB_WRONG;
-  if (fputs(line, stream) != EOF) {
-    rewind(stream);
-    result = read_long_string(stream);
-  }
+  enum job_result result = read_long_string(stream);
   fclose(stream);
   return result;
 }
@@ -209,7 +205,7 @@ static void decode_long_string(void) {
  *   How the job ended.
  */
 static enum job_result write_string(void) {
-  FILE *stream = tmpfile();
+  FILE *stream = unit_test_open_text("", 0);
   if (stream == NULL) {
     return JOB_WRONG;
   }
@@ -269,15 +265,42 @@ static int check_job(const struct allocating_job *job, struct allocator_counter 
   }
   char name[MAX_NAME_LENGTH];
   snprintf(name, sizeof(name), "%s, %zu allocations with %zu of libjson, and each one failed in turn", job->name, call_count, json_call_count);
-  return report_check(job->subject, is_as_expected, name);
+  return unit_test_report(job->subject, is_as_expected, name);
+}
+
+/**
+ * Check that a line far over the limit isn't kept.
+ *
+ * @param struct allocator_counter *counter
+ *   The counter that is set as the allocator.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_long_line(struct allocator_counter *counter) {
+  char line[LONG_LINE_SIZE];
+  write_long_line(line);
+  FILE *stream = unit_test_open_text(line, LONG_LINE_SIZE - 1);
+  if (stream == NULL) {
+    return unit_test_report("ndjson_read_record()", 0, "a temporary file can't be made");
+  }
+  size_t earlier_call_count = allocator_counter_calls(counter);
+  struct ndjson_reader *reader = ndjson_reader_create(stream, 4);
+  struct json *value = NULL;
+  enum ndjson_status status = ndjson_read_record(reader, &value);
+  size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
+  json_destroy(value);
+  ndjson_reader_destroy(reader);
+  fclose(stream);
+  // One for the reader and one for the line, which never grows.
+  return unit_test_report("ndjson_read_record()", (status == NDJSON_FAILURE) && (call_count == 2), "a line over the limit isn't kept");
 }
 
 /** {@inheritdoc} */
 int run_allocation_unit_tests(struct allocator_counter *counter) {
-  // A reader takes two blocks: itself and what it reads at a time. The long line
-  // takes one, which grows once.
+  // A reader takes one block. The long line takes one too, which grows twice.
   const struct allocating_job jobs[] = {
-    {"ndjson_reader_create()", "a reader", create_reader, NULL, 2},
+    {"ndjson_reader_create()", "a reader", create_reader, NULL, 1},
     {"ndjson_read_record()", "a long line", read_long_file, decode_long_string, 4},
     {"ndjson_write_record()", "a string", write_string, encode_string, 0}
   };
@@ -285,6 +308,7 @@ int run_allocation_unit_tests(struct allocator_counter *counter) {
   for (size_t i = 0; i < sizeof(jobs) / sizeof(jobs[0]); i++) {
     failures += check_job(&jobs[i], counter);
   }
+  failures += check_long_line(counter);
   if (failures > 0) {
     printf("%d checks without memory failed.\n", failures);
     return EXIT_FAILURE;

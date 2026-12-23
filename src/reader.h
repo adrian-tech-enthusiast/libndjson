@@ -1,12 +1,11 @@
 /**
  * @file reader.h
- * @brief The reader of a file, for the library and its tests.
+ * @brief The reader of a file.
  */
 #ifndef READER_H
 #define READER_H
 
 #include "../include/ndjson.h"
-#include "line_reader.h"
 
 /**
  * The room for the reason of a refusal. The longest ones come from libjson, which
@@ -20,11 +19,25 @@
 struct ndjson_reader {
 
   /**
-   * The lines of the file.
+   * The file. It is the caller's, and is never closed here.
    *
-   * @var struct ndjson_line_reader lines.
+   * @var FILE *stream.
    */
-  struct ndjson_line_reader lines;
+  FILE *stream;
+
+  /**
+   * The most bytes a line may take, its line break not counted.
+   *
+   * @var size_t max_line_size.
+   */
+  size_t max_line_size;
+
+  /**
+   * The number of the last line, from 1; 0 before the first one.
+   *
+   * @var size_t line_number.
+   */
+  size_t line_number;
 
   /**
    * The last answer. NDJSON_END and NDJSON_FAILURE stay.
@@ -40,24 +53,5 @@ struct ndjson_reader {
    */
   char error[NDJSON_READER_ERROR_SIZE];
 };
-
-/**
- * Create a reader that reads blocks of a given size.
- *
- * ndjson_reader_create() chooses the size itself. A test can choose a small
- * one, so that a block ends anywhere in a line.
- *
- * @param FILE *stream
- *   The file, at its start.
- * @param size_t max_line_size
- *   The most bytes a line may take, at least 1.
- * @param size_t block_size
- *   The number of bytes to read at a time, at least 1.
- *
- * @return struct ndjson_reader*
- *   The reader, which ndjson_reader_destroy() frees; NULL when an argument is
- *   refused or there is no memory left.
- */
-struct ndjson_reader *ndjson_reader_create_with_block(FILE *stream, size_t max_line_size, size_t block_size);
 
 #endif // READER_H
