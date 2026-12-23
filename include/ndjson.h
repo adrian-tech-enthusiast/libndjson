@@ -4,10 +4,11 @@
  *
  * All memory comes from liballocator, also that of the values.
  *
- * @see NDJSON 1.0.0 (2014), sections 3.1 and 3.2:
- *   https://github.com/ndjson/ndjson-spec
- * @see RFC 8259, The JavaScript Object Notation (JSON) Data Interchange Format
- *   (2017), for each value: https://www.rfc-editor.org/rfc/rfc8259
+ * @see https://github.com/ndjson/ndjson-spec
+ *   NDJSON 1.0.0 (2014), sections 3.1 and 3.2.
+ * @see https://www.rfc-editor.org/rfc/rfc8259
+ *   RFC 8259, The JavaScript Object Notation (JSON) Data Interchange Format (2017),
+ *   for each value.
  */
 #ifndef NDJSON_H
 #define NDJSON_H
