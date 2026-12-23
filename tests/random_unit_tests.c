@@ -78,6 +78,13 @@ struct random_value {
    * @var size_t length.
    */
   size_t length;
+
+  /**
+   * 1 when a part didn't fit, and is missing; otherwise 0.
+   *
+   * @var int is_too_long.
+   */
+  int is_too_long;
 };
 
 /**
@@ -118,7 +125,7 @@ static size_t choose(uint32_t *state, size_t count) {
 }
 
 /**
- * Add a text to a random value.
+ * Add a text to a random value, or mark the value when there is no room for it.
  *
  * @param struct random_value *value
  *   The value.
@@ -128,8 +135,8 @@ static size_t choose(uint32_t *state, size_t count) {
 static void append(struct random_value *value, const char *text) {
   size_t length = strlen(text);
   if (length >= (sizeof(value->text) - value->length)) {
-    printf("A random value is larger than its room.\n");
-    abort();
+    value->is_too_long = 1;
+    return;
   }
   memcpy(value->text + value->length, text, length + 1);
   value->length += length;
@@ -227,6 +234,10 @@ static int write_values(FILE *stream) {
   for (size_t i = 0; i < VALUE_COUNT; i++) {
     struct random_value expected = {.length = 0};
     append_value(&expected, &state, 0);
+    if (expected.is_too_long == 1) {
+      printf("A random value is larger than its room.\n");
+      return 1;
+    }
     struct json *value = json_decode(expected.text);
     if (value == NULL) {
       return 1;

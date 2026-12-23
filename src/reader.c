@@ -46,11 +46,13 @@ static enum ndjson_status refuse_line(struct ndjson_reader *reader, enum ndjson_
   const struct ndjson_line_reader *lines = &reader->lines;
   reader->status = NDJSON_FAILURE;
   if (result == NDJSON_LINE_TOO_LONG) {
-    snprintf(reader->error, sizeof(reader->error), "line %zu: it is longer than %zu bytes", lines->line_number, lines->max_line_size);
+    // At most 72 bytes, with two numbers of 20 digits: that always fits.
+    (void)snprintf(reader->error, sizeof(reader->error), "line %zu: it is longer than %zu bytes", lines->line_number, lines->max_line_size);
     return NDJSON_FAILURE;
   }
   const char *reason = describe_line(result);
-  snprintf(reader->error, sizeof(reader->error), "line %zu: %s", lines->line_number, reason);
+  // At most 64 bytes, with the longest reason.
+  (void)snprintf(reader->error, sizeof(reader->error), "line %zu: %s", lines->line_number, reason);
   return NDJSON_FAILURE;
 }
 
@@ -90,7 +92,8 @@ enum ndjson_status ndjson_read_record(struct ndjson_reader *reader, struct json 
     return reader->status;
   }
   if (value_out == NULL) {
-    snprintf(reader->error, sizeof(reader->error), "there is nowhere to put the value");
+    // The text is fixed, and fits.
+    (void)snprintf(reader->error, sizeof(reader->error), "there is nowhere to put the value");
     reader->status = NDJSON_FAILURE;
     return NDJSON_FAILURE;
   }

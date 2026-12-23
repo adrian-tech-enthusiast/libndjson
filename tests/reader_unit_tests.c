@@ -387,7 +387,8 @@ static int check_ownership(void) {
   size_t first_line = ndjson_reader_line(reader);
   int failures = report_check("ndjson_reader_line()", (first_line == 0), "no line was read yet");
   struct json *value = NULL;
-  ndjson_read_record(reader, &value);
+  enum ndjson_status status = ndjson_read_record(reader, &value);
+  failures += report_check(SUBJECT, (status == NDJSON_RECORD), "the first value is read");
   ndjson_reader_destroy(reader);
   char *text = (value == NULL) ? NULL : json_encode(value);
   int is_as_expected = (text != NULL) && (strcmp(text, "[1,2]") == 0);
