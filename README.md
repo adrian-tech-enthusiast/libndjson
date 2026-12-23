@@ -1,5 +1,9 @@
 # libndjson
 
+| **Language** | **Coverage** |
+|---|---|
+| ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libndjson/actions/workflows/unit-tests.yml) |
+
 A C library that reads and writes NDJSON files: one JSON value on each line, so that a program can
 add to a file without reading it, and read it back one value at a time.
 
