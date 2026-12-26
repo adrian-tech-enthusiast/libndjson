@@ -177,41 +177,137 @@ static void append_string(struct random_value *value, uint32_t *state) {
 }
 
 /**
+ * An array or an object of a random value that isn't complete yet.
+ */
+struct open_container {
+
+  /**
+   * 1 for an object, whose parts have keys; 0 for an array.
+   *
+   * @var int is_object.
+   */
+  int is_object;
+
+  /**
+   * How many parts it gets.
+   *
+   * @var size_t part_count.
+   */
+  size_t part_count;
+
+  /**
+   * How many of them it has.
+   *
+   * @var size_t written_count.
+   */
+  size_t written_count;
+};
+
+/**
+ * Add a random scalar or a random string, or open an array or an object.
+ *
+ * @param struct random_value *value
+ *   The value.
+ * @param uint32_t *state
+ *   The state of the generator.
+ * @param struct open_container *containers
+ *   The open containers, the innermost one last. There is room for MAX_DEPTH.
+ * @param size_t open_count
+ *   How many are open.
+ *
+ * @return size_t
+ *   How many are open now.
+ */
+static size_t append_next(struct random_value *value, uint32_t *state, struct open_container *containers, size_t open_count) {
+  size_t type = choose(state, 4);
+  if ((type == 0) || (open_count == MAX_DEPTH)) {
+    size_t kind = choose(state, sizeof(scalars) / sizeof(scalars[0]));
+    append(value, scalars[kind]);
+    return open_count;
+  }
+  if (type == 1) {
+    append_string(value, state);
+    return open_count;
+  }
+  int is_object = (type == 2);
+  size_t part_count = choose(state, MAX_PART_COUNT + 1);
+  append(value, (is_object != 0) ? "{" : "[");
+  containers[open_count] = (struct open_container){.is_object = is_object, .part_count = part_count};
+  return open_count + 1;
+}
+
+/**
+ * Write what stands in front of the next part of a container: a comma, and a key.
+ *
+ * @param struct random_value *value
+ *   The value.
+ * @param const struct open_container *container
+ *   The container.
+ */
+static void append_part_start(struct random_value *value, const struct open_container *container) {
+  if (container->written_count > 0) {
+    append(value, ",");
+  }
+  if (container->is_object != 0) {
+    // Room for the largest number, which has 20 digits.
+    char key[28];
+    snprintf(key, sizeof(key), "\"key %zu\":", container->written_count);
+    append(value, key);
+  }
+}
+
+/**
  * Add a random value of any type, as libjson writes it.
  *
  * @param struct random_value *value
  *   The value.
  * @param uint32_t *state
- *   The random numbers. The same state gives the same value.
- * @param int depth
- *   How deep the value lies, from 0.
+ *   The state of the generator.
  */
-static void append_value(struct random_value *value, uint32_t *state, int depth) {
-  size_t type = choose(state, 4);
-  if ((type == 0) || (depth == MAX_DEPTH)) {
-    size_t kind = choose(state, sizeof(scalars) / sizeof(scalars[0]));
-    append(value, scalars[kind]);
-    return;
-  }
-  if (type == 1) {
-    append_string(value, state);
-    return;
-  }
-  int is_object = (type == 2);
-  size_t part_count = choose(state, MAX_PART_COUNT + 1);
-  append(value, (is_object != 0) ? "{" : "[");
-  for (size_t i = 0; i < part_count; i++) {
-    if (i > 0) {
-      append(value, ",");
+static void append_value(struct random_value *value, uint32_t *state) {
+  struct open_container containers[MAX_DEPTH];
+  size_t open_count = append_next(value, state, containers, 0);
+  while (open_count > 0) {
+    struct open_container *innermost = &containers[open_count - 1];
+    if (innermost->written_count == innermost->part_count) {
+      append(value, (innermost->is_object != 0) ? "}" : "]");
+      open_count--;
+    } else {
+      append_part_start(value, innermost);
+      innermost->written_count++;
+      open_count = append_next(value, state, containers, open_count);
     }
-    if (is_object != 0) {
-      char key[16];
-      snprintf(key, sizeof(key), "\"key %zu\":", i);
-      append(value, key);
-    }
-    append_value(value, state, depth + 1);
   }
-  append(value, (is_object != 0) ? "}" : "]");
+}
+
+/**
+ * The first values that SEED gives, in this order. A change to the generator changes
+ * one of them, also when every value stays valid.
+ */
+static const char *const first_values[] = {
+  "{\"key 0\":[],\"key 1\":{},\"key 2\":{\"key 0\":[0,[2850,-12]]}}",
+  "[2850,{\"key 0\":\"\\r\\n\\\\\"}]",
+  "[]",
+  "\"[bc\"",
+  "[]"
+};
+
+/**
+ * Check the first values that SEED gives, one by one.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_first_values(void) {
+  uint32_t state = SEED;
+  size_t difference_count = 0;
+  for (size_t i = 0; i < sizeof(first_values) / sizeof(first_values[0]); i++) {
+    struct random_value value = {.length = 0};
+    append_value(&value, &state);
+    int is_same = (value.is_too_long == 0) && (strcmp(value.text, first_values[i]) == 0);
+    difference_count += (size_t)(is_same == 0);
+  }
+  return unit_test_report("append_value()", (difference_count == 0), "the first values from the seed, in order");
 }
 
 /**
@@ -248,7 +344,7 @@ static int write_values(FILE *stream) {
   uint32_t state = SEED;
   for (size_t i = 0; i < VALUE_COUNT; i++) {
     struct random_value expected = {.length = 0};
-    append_value(&expected, &state, 0);
+    append_value(&expected, &state);
     if (expected.is_too_long == 1) {
       printf("A random value is larger than its room.\n");
       return 1;
@@ -283,7 +379,7 @@ static size_t count_values_back(FILE *stream) {
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
   while ((count < VALUE_COUNT) && (is_same != 0)) {
     struct random_value expected = {.length = 0};
-    append_value(&expected, &state, 0);
+    append_value(&expected, &state);
     struct json *value = NULL;
     enum ndjson_status status = ndjson_read_record(reader, &value);
     size_t line = ndjson_reader_line(reader);
@@ -312,7 +408,7 @@ static int holds_texts(FILE *stream) {
   rewind(stream);
   for (size_t i = 0; i < VALUE_COUNT; i++) {
     struct random_value expected = {.length = 0};
-    append_value(&expected, &state, 0);
+    append_value(&expected, &state);
     append(&expected, "\n");
     char line[VALUE_SIZE];
     size_t length = fread(line, 1, expected.length, stream);
@@ -524,7 +620,8 @@ static int check_texts(void) {
 
 /** {@inheritdoc} */
 int run_random_unit_tests(void) {
-  int failures = check_values();
+  int failures = check_first_values();
+  failures += check_values();
   failures += check_texts();
   if (failures > 0) {
     printf("%d checks with random values and texts failed.\n", failures);
