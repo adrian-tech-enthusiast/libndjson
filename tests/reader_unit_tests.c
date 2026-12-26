@@ -1036,7 +1036,10 @@ static int check_copy(struct ndjson_reader *reader, const char *text, size_t len
     is_right = 0;
   }
   size_t terminal_line = ndjson_reader_line(reader);
-  const char *terminal_error = ndjson_reader_error(reader);
+  // The reader gives its own text, and the next call could change it.
+  char terminal_error[JSON_ERROR_TEXT_SIZE];
+  const char *error = ndjson_reader_error(reader);
+  (void)snprintf(terminal_error, sizeof(terminal_error), "%s", error);  // Every reason fits.
   int is_still_terminal_right = is_still_terminal(reader, collected.status, terminal_line, terminal_error);
   if (is_still_terminal_right == 0) {
     is_right = 0;
