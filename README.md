@@ -54,12 +54,12 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libndjson/releases). After the four
-libraries above, these commands install version 1.0.0:
+libraries above, these commands install version 1.0.1:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v1.0.0
+   VERSION=v1.0.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libndjson/releases/download/$VERSION/libndjson.so -o /usr/local/lib/libndjson.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libndjson/$VERSION/include/ndjson.h -o /usr/local/include/ndjson.h
    ```
