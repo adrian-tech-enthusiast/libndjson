@@ -1,4 +1,9 @@
 /**
+ * @file random_unit_tests.c
+ * @brief Tests the writer and the reader with random values and random texts.
+ */
+
+/**
  * For fmemopen(): 200,000 files on a disk would take minutes.
  */
 #define _POSIX_C_SOURCE 200809L
@@ -220,7 +225,7 @@ struct open_container {
  */
 static size_t append_next(struct random_value *value, uint32_t *state, struct open_container *containers, size_t open_count) {
   size_t type = choose(state, 4);
-  if ((type == 0) || (open_count == MAX_DEPTH)) {
+  if (type == 0 || open_count == MAX_DEPTH) {
     size_t kind = choose(state, sizeof(scalars) / sizeof(scalars[0]));
     append(value, scalars[kind]);
     return open_count;
@@ -304,7 +309,7 @@ static int check_first_values(void) {
   for (size_t i = 0; i < sizeof(first_values) / sizeof(first_values[0]); i++) {
     struct random_value value = {.length = 0};
     append_value(&value, &state);
-    int is_same = (value.is_too_long == 0) && (strcmp(value.text, first_values[i]) == 0);
+    int is_same = value.is_too_long == 0 && strcmp(value.text, first_values[i]) == 0;
     difference_count += (size_t)(is_same == 0);
   }
   return unit_test_report("append_value()", (difference_count == 0), "the first values from the seed, in order");
@@ -377,13 +382,13 @@ static size_t count_values_back(FILE *stream) {
   size_t count = 0;
   int is_same = 1;
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
-  while ((count < VALUE_COUNT) && (is_same != 0)) {
+  while (count < VALUE_COUNT && is_same != 0) {
     struct random_value expected = {.length = 0};
     append_value(&expected, &state);
     struct json *value = NULL;
     enum ndjson_status status = ndjson_read_record(reader, &value);
     size_t line = ndjson_reader_line(reader);
-    is_same = (status == NDJSON_RECORD) && (line == count + 1) && (is_value(value, expected.text) != 0);
+    is_same = status == NDJSON_RECORD && line == count + 1 && is_value(value, expected.text);
     json_destroy(value);
     count += (size_t)is_same;
   }
@@ -405,14 +410,16 @@ static size_t count_values_back(FILE *stream) {
  */
 static int holds_texts(FILE *stream) {
   uint32_t state = SEED;
-  rewind(stream);
+  if (fseek(stream, 0, SEEK_SET) != 0) {
+    return 0;
+  }
   for (size_t i = 0; i < VALUE_COUNT; i++) {
     struct random_value expected = {.length = 0};
     append_value(&expected, &state);
     append(&expected, "\n");
     char line[VALUE_SIZE];
     size_t length = fread(line, 1, expected.length, stream);
-    if ((length != expected.length) || (memcmp(line, expected.text, length) != 0)) {
+    if (length != expected.length || memcmp(line, expected.text, length) != 0) {
       return 0;
     }
   }
@@ -435,9 +442,9 @@ static int check_values(void) {
   int failures = unit_test_report(subject, (status == 0), "random values are written");
   int is_as_expected = holds_texts(stream);
   failures += unit_test_report(subject, is_as_expected, "each line is the text of its value");
-  rewind(stream);
+  int seek_status = fseek(stream, 0, SEEK_SET);
   size_t count = count_values_back(stream);
-  failures += unit_test_report(subject, (count == VALUE_COUNT), "random values come back");
+  failures += unit_test_report(subject, seek_status == 0 && count == VALUE_COUNT, "random values come back");
   fclose(stream);
   return failures;
 }
@@ -500,8 +507,9 @@ static int expect_line(const char *line, size_t length, size_t line_number, size
     snprintf(answer, MAX_ANSWER_LENGTH, "line %zu: it is empty", line_number);
     return 0;
   }
-  if (strlen(line) != length) {
-    snprintf(answer, MAX_ANSWER_LENGTH, "line %zu: it holds a zero byte", line_number);
+  size_t text_length = strlen(line);
+  if (text_length != length) {
+    snprintf(answer, MAX_ANSWER_LENGTH, "line %zu, column %zu: JSON has no zero byte", line_number, text_length + 1);
     return 0;
   }
   struct json_error error;
@@ -531,19 +539,19 @@ static int expect_line(const char *line, size_t length, size_t line_number, size
  *   Receives the same as describe_text() gives; MAX_ANSWER_LENGTH bytes fit.
  */
 static void expect_text(const char *text, size_t length, size_t max_line_size, char *description) {
-  size_t start = ((length >= BYTE_ORDER_MARK_LENGTH) && (memcmp(text, BYTE_ORDER_MARK, BYTE_ORDER_MARK_LENGTH) == 0)) ? BYTE_ORDER_MARK_LENGTH : 0;
+  size_t start = (length >= BYTE_ORDER_MARK_LENGTH && memcmp(text, BYTE_ORDER_MARK, BYTE_ORDER_MARK_LENGTH) == 0) ? BYTE_ORDER_MARK_LENGTH : 0;
   size_t line_count = 0;
   size_t used = 0;
   int is_value = 1;
   char answer[MAX_ANSWER_LENGTH] = "";
   description[0] = '\0';
-  while ((start < length) && (is_value != 0)) {
+  while (start < length && is_value != 0) {
     char line[MAX_RANDOM_LENGTH + 1] = "";
     const char *line_feed = memchr(text + start, '\n', length - start);
     size_t line_length = (line_feed == NULL) ? (length - start) : (size_t)(line_feed - (text + start));
     memcpy(line, text + start, line_length);
     start += line_length + 1;
-    if ((line_length > 0) && (line[line_length - 1] == '\r')) {
+    if (line_length > 0 && line[line_length - 1] == '\r') {
       line_length--;
       line[line_length] = '\0';
     }
@@ -575,7 +583,7 @@ static size_t make_text(uint32_t *state, char *text) {
     text[i] = text_bytes[choose(state, sizeof(text_bytes))];
   }
   size_t kind = choose(state, 8);
-  if ((kind == 0) && (length >= BYTE_ORDER_MARK_LENGTH)) {
+  if (kind == 0 && length >= BYTE_ORDER_MARK_LENGTH) {
     memcpy(text, BYTE_ORDER_MARK, BYTE_ORDER_MARK_LENGTH);
   }
   return length;
@@ -611,7 +619,7 @@ static int check_texts(void) {
   }
   printf("Of %d random texts, %zu are read and %zu are refused.\n", TEXT_COUNT, read_count, refused_count);
   int failures = unit_test_report("ndjson_read_record()", (difference_count == 0), "random texts, as the rules say");
-  int is_both_sided = (read_count >= MIN_TEXT_COUNT) && (refused_count >= MIN_TEXT_COUNT);
+  int is_both_sided = read_count >= MIN_TEXT_COUNT && refused_count >= MIN_TEXT_COUNT;
   failures += unit_test_report("ndjson_read_record()", is_both_sided, "enough random texts of each kind");
   int is_each_answered = (read_count + refused_count == TEXT_COUNT);
   failures += unit_test_report("ndjson_read_record()", is_each_answered, "each random text is read or refused");

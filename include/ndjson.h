@@ -4,6 +4,13 @@
  *
  * All memory comes from liballocator, also that of the values.
  *
+ * A number is kept as a double. Whole numbers up to 2^53 (9007199254740992) on both sides of 0
+ * are exact, and a longer one can become its neighbour. So an id of that length belongs in a
+ * string (RFC 8259, section 6).
+ *
+ * One thread at a time may use a reader, and one at a time may write to a stream. Several may
+ * write the same value, as long as none changes it.
+ *
  * @see https://github.com/ndjson/ndjson-spec
  *   NDJSON 1.0.0 (2014), sections 3.1 and 3.2.
  * @see https://www.rfc-editor.org/rfc/rfc8259
@@ -48,18 +55,29 @@ struct ndjson_reader;
  * string or a key is written as \n or \r, so it doesn't end the line. This is
  * section 3.1 of NDJSON, but nobody checks that the strings are UTF-8.
  *
+ * To add values to a file that is there, open it with file_extend() of libfile. When the last
+ * line of the file has no line break, it gets one first. With fopen(), the new value would be
+ * glued to that line, and 12 and 34 become 1234.
+ *
+ * After a write that failed, nobody knows how the file ends: with a part of the line, with the
+ * whole value and no LF, or even before values of earlier calls, because the stream has a
+ * buffer. So the stream takes no value any more. Close it, and open the file with file_extend()
+ * to go on: what is there stays on a line of its own. ndjson_read_record() refuses a part of a
+ * value, but a part of a number is a number too.
+ *
  * @param FILE *stream
- *   Where the line goes. The caller opens and closes it. When the disk is full,
- *   the error may show only in fclose().
- * @param struct json *value
- *   The value. It stays the caller's, and isn't changed.
+ *   Where the line goes. The caller opens and closes it. When the disk is full, the error may
+ *   show only when the stream is closed, so look at what file_close() or fclose() returns.
+ * @param const struct json *value
+ *   The value.
  *
  * @return int
- *   0 on success. 1 when an argument is NULL, when json_encode() refuses the value,
- *   such as a number that isn't finite, or when there is no memory left; nothing is
- *   written then. 1 also when a write fails.
+ *   0 on success. 1 with the reason in errno. Nothing is written then for EINVAL, when an
+ *   argument is NULL or arrays and objects lie deeper inside each other than JSON_MAX_DEPTH
+ *   levels, for ENOMEM, and for EIO, when an earlier read or write on the stream has failed.
+ *   When this write fails, it is what the system said, such as ENOSPC for a full disk.
  */
-int ndjson_write_record(FILE *stream, struct json *value);
+int ndjson_write_record(FILE *stream, const struct json *value);
 
 /**
  * Create a reader over an open file.
@@ -71,8 +89,8 @@ int ndjson_write_record(FILE *stream, struct json *value);
  *   The most bytes a line may take, its line break not counted; at least 1.
  *
  * @return struct ndjson_reader*
- *   The reader, which ndjson_reader_destroy() frees; NULL when an argument is
- *   refused or there is no memory left.
+ *   The reader, which ndjson_reader_destroy() frees. NULL with the reason in errno: EINVAL
+ *   when the stream is NULL or the size is 0, and ENOMEM when there is no memory left.
  */
 struct ndjson_reader *ndjson_reader_create(FILE *stream, size_t max_line_size);
 
@@ -83,7 +101,8 @@ struct ndjson_reader *ndjson_reader_create(FILE *stream, size_t max_line_size);
  * 3.2 of NDJSON says. An empty line is refused too, where it allows to skip it.
  *
  * After NDJSON_END or NDJSON_FAILURE, every later call gives the same answer. A
- * NULL value_out is a failure like any other.
+ * NULL value_out is a failure like any other, and so is a stream on which an earlier read or
+ * write has failed.
  *
  * @param struct ndjson_reader *reader
  *   The reader.
@@ -121,7 +140,9 @@ size_t ndjson_reader_line(const struct ndjson_reader *reader);
  *   put into a message of its own; an empty text when nothing was refused. A line
  *   that isn't one JSON value also has the byte where it goes wrong, from 1, such
  *   as "line 3, column 14: a comma or ] is expected here". A byte-order mark isn't
- *   counted. The reader owns the text.
+ *   counted. A file that can't be read has the system's reason, such as "line 1: the file
+ *   can't be read: Is a directory", in the language that the program has set. The reader owns
+ *   the text.
  */
 const char *ndjson_reader_error(const struct ndjson_reader *reader);
 

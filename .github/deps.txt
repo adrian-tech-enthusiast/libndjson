@@ -1,6 +1,6 @@
 # The libraries this one needs, in dependency order: name, tag, and public or private.
-liballocator v1.0.0 public
-libstr v4.1.0 public
-libfile v2.1.0 public
-libjson v4.0.0 public
-libtest v1.4.0 public tests
+liballocator v2.3.0 public
+libstr v5.1.0 public
+libfile v3.1.1 public
+libjson v5.0.0 public
+libtest v2.1.0 public tests

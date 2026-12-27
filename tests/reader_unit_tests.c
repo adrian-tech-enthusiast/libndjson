@@ -1,9 +1,15 @@
 /**
- * For pipe(), write(), close(), fcntl() and fdopen(): plain C has no pipes.
+ * @file reader_unit_tests.c
+ * @brief Tests the reader: the texts and their limits, the streams that fail, and the damaged
+ *   copies of a text.
+ */
+
+/**
+ * For close(): plain C has no pipes.
  */
 #define _POSIX_C_SOURCE 200809L
 
-#include <fcntl.h>
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -133,8 +139,8 @@ static const struct text_case text_cases[] = {
 
   {SIZE_MAX, "an empty line alone", "\n", "", 1, "line 1: it is empty"},
   {SIZE_MAX, "a CR after a byte-order mark", "\xEF\xBB\xBF\r", "", 1, "line 1: it is empty"},
-  {SIZE_MAX, "a byte-order mark on the second line", "1\n\xEF\xBB\xBF" "2\n", "1:1", 2, "line 2, column 1: a value is expected here"},
-  {SIZE_MAX, "two byte-order marks", "\xEF\xBB\xBF\xEF\xBB\xBF" "1\n", "", 1, "line 1, column 1: a value is expected here"},
+  {SIZE_MAX, "a byte-order mark on the second line", "1\n\xEF\xBB\xBF" "2\n", "1:1", 2, "line 2, column 1: a byte order mark stands before the JSON text"},
+  {SIZE_MAX, "two byte-order marks", "\xEF\xBB\xBF\xEF\xBB\xBF" "1\n", "", 1, "line 1, column 1: a byte order mark stands before the JSON text"},
   {SIZE_MAX, "a part of a byte-order mark", "\xEF\xBB", "", 1, "line 1, column 1: a value is expected here"},
   {SIZE_MAX, "a part of a byte-order mark before a value", "\xEF\xBB" "1\n", "", 1, "line 1, column 1: a value is expected here"},
   {SIZE_MAX, "an empty line that ends with a CRLF", "1\r\n\r\n2\r\n", "1:1", 2, "line 2: it is empty"},
@@ -143,10 +149,12 @@ static const struct text_case text_cases[] = {
   {SIZE_MAX, "a CR alone on the last line", "1\n\r", "1:1", 2, "line 2: it is empty"},
   {SIZE_MAX, "a line of one CR", "1\n\r\r\n", "1:1", 2, "line 2, column 2: a value is expected here"},
   {SIZE_MAX, "an empty line after a byte-order mark", "\xEF\xBB\xBF\n1\n", "", 1, "line 1: it is empty"},
-  {SIZE_MAX, "a zero byte before a value", "1\n@2\n", "1:1", 2, "line 2: it holds a zero byte"},
-  {SIZE_MAX, "a zero byte after a value", "1\n2@\n3\n", "1:1", 2, "line 2: it holds a zero byte"},
-  {SIZE_MAX, "a zero byte in a string", "\"a@b\"\n", "", 1, "line 1: it holds a zero byte"},
-  {SIZE_MAX, "a zero byte alone, and no line break", "@", "", 1, "line 1: it holds a zero byte"},
+  {SIZE_MAX, "a zero byte before a value", "1\n@2\n", "1:1", 2, "line 2, column 1: JSON has no zero byte"},
+  {SIZE_MAX, "a zero byte after a value", "1\n2@\n3\n", "1:1", 2, "line 2, column 2: JSON has no zero byte"},
+  {SIZE_MAX, "a zero byte in a string", "\"a@b\"\n", "", 1, "line 1, column 3: JSON has no zero byte"},
+  {SIZE_MAX, "a zero byte after a byte-order mark", "\xEF\xBB\xBF" "[1,@2]\n", "", 1, "line 1, column 4: JSON has no zero byte"},
+  {SIZE_MAX, "two zero bytes behind something that isn't JSON", "yes@@\n", "", 1, "line 1, column 4: JSON has no zero byte"},
+  {SIZE_MAX, "a zero byte alone, and no line break", "@", "", 1, "line 1, column 1: JSON has no zero byte"},
   {SIZE_MAX, "a line of spaces", "1\n  \n", "1:1", 2, "line 2, column 3: a value is expected here"},
   {SIZE_MAX, "two values on one line", "1\n2 3\n4\n", "1:1", 2, "line 2, column 3: nothing may follow the value"},
   {SIZE_MAX, "two objects without a space", "{}{}\n", "", 1, "line 1, column 3: nothing may follow the value"},
@@ -199,7 +207,7 @@ static int gives_values(struct ndjson_reader *reader, const struct text_case *te
   struct description description;
   enum ndjson_status status = describe_all(reader, MAX_TEXT_LENGTH, &description);
   enum ndjson_status expected_status = (text_case->error[0] == '\0') ? NDJSON_END : NDJSON_FAILURE;
-  if ((status != expected_status) || (strcmp(description.text, text_case->expected) != 0)) {
+  if (status != expected_status || strcmp(description.text, text_case->expected) != 0) {
     return 0;
   }
 
@@ -208,13 +216,13 @@ static int gives_values(struct ndjson_reader *reader, const struct text_case *te
   struct json *value = earlier_value;
   enum ndjson_status later_status = ndjson_read_record(reader, &value);
   json_destroy(earlier_value);
-  if ((later_status != status) || (value != NULL)) {
+  if (later_status != status || value != NULL) {
     return 0;
   }
   later_status = ndjson_read_record(reader, NULL);
   const char *error = ndjson_reader_error(reader);
   size_t last_line = ndjson_reader_line(reader);
-  return (later_status == status) && (last_line == text_case->last_line) && (strcmp(error, text_case->error) == 0);
+  return later_status == status && last_line == text_case->last_line && strcmp(error, text_case->error) == 0;
 }
 
 /**
@@ -283,11 +291,13 @@ static int check_refused_readers(void) {
   if (stream == NULL) {
     return unit_test_report(SUBJECT, 0, "a temporary file can't be made");
   }
+  errno = 0;
   struct ndjson_reader *reader = ndjson_reader_create(NULL, 1);
-  int failures = unit_test_report("ndjson_reader_create()", (reader == NULL), "the stream is NULL");
+  int failures = unit_test_report("ndjson_reader_create()", reader == NULL && errno == EINVAL, "the stream is NULL");
   ndjson_reader_destroy(reader);
+  errno = 0;
   reader = ndjson_reader_create(stream, 0);
-  failures += unit_test_report("ndjson_reader_create()", (reader == NULL), "the limit is 0");
+  failures += unit_test_report("ndjson_reader_create()", reader == NULL && errno == EINVAL, "the limit is 0");
   ndjson_reader_destroy(reader);
   fclose(stream);
   return failures;
@@ -306,7 +316,7 @@ static int check_null_reader(void) {
   json_destroy(earlier_value);
   const char *error = ndjson_reader_error(NULL);
   size_t line = ndjson_reader_line(NULL);
-  int is_as_expected = (status == NDJSON_FAILURE) && (value == NULL) && (strcmp(error, "there is no reader") == 0);
+  int is_as_expected = status == NDJSON_FAILURE && value == NULL && strcmp(error, "there is no reader") == 0;
   int failures = unit_test_report(SUBJECT, is_as_expected, "the reader is NULL");
   failures += unit_test_report("ndjson_reader_line()", (line == 0), "the reader is NULL");
   return failures;
@@ -326,11 +336,11 @@ static int check_null_value(void) {
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
   enum ndjson_status status = ndjson_read_record(reader, NULL);
   const char *error = ndjson_reader_error(reader);
-  int is_as_expected = (status == NDJSON_FAILURE) && (strcmp(error, "there is nowhere to put the value") == 0);
+  int is_as_expected = status == NDJSON_FAILURE && strcmp(error, "there is nowhere to put the value") == 0;
   int failures = unit_test_report(SUBJECT, is_as_expected, "value_out is NULL");
   struct json *value = NULL;
   status = ndjson_read_record(reader, &value);
-  is_as_expected = (status == NDJSON_FAILURE) && (value == NULL);
+  is_as_expected = status == NDJSON_FAILURE && value == NULL;
   failures += unit_test_report(SUBJECT, is_as_expected, "a call after value_out was NULL");
   ndjson_reader_destroy(reader);
   json_destroy(value);
@@ -357,13 +367,13 @@ static int check_ownership(void) {
   failures += unit_test_report(SUBJECT, (status == NDJSON_RECORD), "the first value is read");
   ndjson_reader_destroy(reader);
   char *text = (value == NULL) ? NULL : json_encode(value);
-  int is_as_expected = (text != NULL) && (strcmp(text, "[1,2]") == 0);
+  int is_as_expected = text != NULL && strcmp(text, "[1,2]") == 0;
   failures += unit_test_report("ndjson_reader_destroy()", is_as_expected, "a value stays the caller's");
   allocator_free(text);
   json_destroy(value);
-  rewind(stream);
+  int seek_status = fseek(stream, 0, SEEK_SET);
   int first_byte = fgetc(stream);
-  failures += unit_test_report("ndjson_reader_destroy()", (first_byte == '['), "the file stays open");
+  failures += unit_test_report("ndjson_reader_destroy()", seek_status == 0 && first_byte == '[', "the file stays open");
   fclose(stream);
   return failures;
 }
@@ -385,19 +395,20 @@ static int check_lengths(void) {
   for (int length = 0; length <= MAX_STRING_LENGTH; length++) {
     fprintf(stream, "\"%.*s\"\r\n", length, text);
   }
-  rewind(stream);
+  int seek_status = fseek(stream, 0, SEEK_SET);
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
   size_t right_count = 0;
   for (size_t length = 0; length <= MAX_STRING_LENGTH; length++) {
     struct json *value = NULL;
     enum ndjson_status status = ndjson_read_record(reader, &value);
-    size_t value_length = (status == NDJSON_RECORD) ? strlen(value->value) : SIZE_MAX;
+    const char *string = json_node_to_text(value);
+    size_t value_length = (status == NDJSON_RECORD && string != NULL) ? strlen(string) : SIZE_MAX;
     right_count += (value_length == length);
     json_destroy(value);
   }
   ndjson_reader_destroy(reader);
   fclose(stream);
-  return unit_test_report(SUBJECT, (right_count == MAX_STRING_LENGTH + 1), "lines of every length, without their CR");
+  return unit_test_report(SUBJECT, seek_status == 0 && right_count == MAX_STRING_LENGTH + 1, "lines of every length, without their CR");
 }
 
 /**
@@ -420,7 +431,7 @@ static int check_position(void) {
   json_destroy(value);
   ndjson_reader_destroy(reader);
   fclose(stream);
-  int is_right = (first_position == 0) && (status == NDJSON_RECORD) && (position == 3);
+  int is_right = first_position == 0 && status == NDJSON_RECORD && position == 3;
   return unit_test_report(SUBJECT, is_right, "the file stands at the start of the next line");
 }
 
@@ -431,24 +442,27 @@ static int check_position(void) {
  *   The reader, after its first value.
  * @param enum ndjson_status first_status
  *   Its first answer.
+ * @param int error_number
+ *   Why the system can't read it.
  * @param const char *place
  *   Where the file is lost, for the names of the checks.
  *
  * @return int
  *   The number of checks that failed.
  */
-static int check_lost_line(struct ndjson_reader *reader, enum ndjson_status first_status, const char *place) {
+static int check_lost_line(struct ndjson_reader *reader, enum ndjson_status first_status, int error_number, const char *place) {
   struct json *value = NULL;
   enum ndjson_status status = ndjson_read_record(reader, &value);
   const char *error = ndjson_reader_error(reader);
-  int is_as_expected = (first_status == NDJSON_RECORD) && (status == NDJSON_FAILURE) && (value == NULL);
+  int is_as_expected = first_status == NDJSON_RECORD && status == NDJSON_FAILURE && value == NULL;
   char name[MAX_NAME_LENGTH];
   snprintf(name, sizeof(name), "the file can't be read %s", place);
   int failures = unit_test_report(SUBJECT, is_as_expected, name);
-  int is_reason_right = (strcmp(error, "line 2: the file can't be read") == 0);
+  char expected[JSON_ERROR_TEXT_SIZE];
+  const char *system_reason = strerror(error_number);
+  snprintf(expected, sizeof(expected), "line 2: the file can't be read: %s", system_reason);
   snprintf(name, sizeof(name), "the reason when the file can't be read %s", place);
-  failures += unit_test_report(SUBJECT, is_reason_right, name);
-  return failures;
+  return failures + unit_test_text(name, error, expected);
 }
 
 /**
@@ -472,42 +486,10 @@ static int check_lost_file(void) {
     ndjson_reader_destroy(reader);
     return unit_test_report(SUBJECT, 0, "the file can't be opened again");
   }
-  int failures = check_lost_line(reader, first_status, "between two lines");
+  int failures = check_lost_line(reader, first_status, EBADF, "between two lines");
   ndjson_reader_destroy(reader);
   fclose(lost_stream);
   return failures;
-}
-
-/**
- * Open a pipe that gives a text and stays open after it. A read that would have to
- * wait for more fails.
- *
- * @param const char *text
- *   The text. It is shorter than what a pipe holds, so writing it doesn't wait.
- * @param size_t length
- *   The length of the text.
- * @param int *writing_end
- *   Receives the end to write to. The caller closes it after the stream.
- *
- * @return FILE*
- *   The end to read from; NULL when it can't be made, and nothing is left open.
- */
-static FILE *open_unfinished_pipe(const char *text, size_t length, int *writing_end) {
-  int ends[2];
-  if (pipe(ends) != 0) {
-    return NULL;
-  }
-  ssize_t written_length = write(ends[1], text, length);
-  int status = fcntl(ends[0], F_SETFL, O_NONBLOCK);
-  int is_ready = (written_length == (ssize_t)length) && (status == 0);
-  FILE *stream = (is_ready != 0) ? fdopen(ends[0], "r") : NULL;
-  if (stream == NULL) {
-    close(ends[0]);
-    close(ends[1]);
-    return NULL;
-  }
-  *writing_end = ends[1];
-  return stream;
 }
 
 /**
@@ -518,7 +500,7 @@ static FILE *open_unfinished_pipe(const char *text, size_t length, int *writing_
  */
 static int check_lost_pipe(void) {
   int writing_end = -1;
-  FILE *stream = open_unfinished_pipe("1\n2", 3, &writing_end);
+  FILE *stream = unit_test_open_unfinished_pipe("1\n2", 3, &writing_end);
   if (stream == NULL) {
     return unit_test_report(SUBJECT, 0, "a pipe can't be made");
   }
@@ -526,11 +508,57 @@ static int check_lost_pipe(void) {
   struct json *value = NULL;
   enum ndjson_status first_status = ndjson_read_record(reader, &value);
   json_destroy(value);
-  int failures = check_lost_line(reader, first_status, "inside a line");
+  int failures = check_lost_line(reader, first_status, EAGAIN, "inside a line");
   ndjson_reader_destroy(reader);
   fclose(stream);
   close(writing_end);
   return failures;
+}
+
+/**
+ * Read a stream that gives no line at all.
+ *
+ * @param FILE *stream
+ *   The stream, or NULL when it couldn't be opened. It is closed.
+ * @param const char *expected
+ *   The reason expected.
+ * @param const char *name
+ *   Which stream it is.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_unreadable_stream(FILE *stream, const char *expected, const char *name) {
+  if (stream == NULL) {
+    return unit_test_report(SUBJECT, 0, name);
+  }
+  struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
+  struct json *value = NULL;
+  enum ndjson_status status = ndjson_read_record(reader, &value);
+  const char *error = ndjson_reader_error(reader);
+  size_t line = ndjson_reader_line(reader);
+  int failures = unit_test_report(SUBJECT, status == NDJSON_FAILURE && value == NULL && line == 1, name);
+  failures += unit_test_text(name, error, expected);
+  json_destroy(value);
+  ndjson_reader_destroy(reader);
+  fclose(stream);
+  return failures;
+}
+
+/**
+ * Read a folder, and a stream on which a write has failed.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_unreadable_streams(void) {
+  FILE *folder = fopen(".", "rb");
+  int failures = check_unreadable_stream(folder, "line 1: the file can't be read: Is a directory", "a folder");
+  // This file can only be read, so the write fails.
+  FILE *stream = fopen("README.md", "rb");
+  int is_ready = stream != NULL && fputc('x', stream) == EOF;
+  failures += unit_test_report("fputc()", is_ready, "a write fails on a file that can only be read");
+  return failures + check_unreadable_stream(stream, "line 1: the file can't be read: Input/output error", "a stream on which a write has failed");
 }
 
 /**
@@ -596,7 +624,7 @@ static size_t count_lines(const char *text, size_t length) {
       line_count++;
     }
   }
-  int has_partial_line = (length > 0) && (text[length - 1] != '\n');
+  int has_partial_line = length > 0 && text[length - 1] != '\n';
   if (has_partial_line != 0) {
     line_count++;
   }
@@ -638,7 +666,7 @@ static int extract_line(const char *text, size_t length, size_t line_number, cha
   const char *line_end = memchr(text + start, '\n', length - start);
   size_t line_length = (line_end == NULL) ? (length - start) : (size_t)(line_end - (text + start));
   memcpy(buffer, text + start, line_length);
-  if ((line_length > 0) && (buffer[line_length - 1] == '\r')) {
+  if (line_length > 0 && buffer[line_length - 1] == '\r') {
     line_length--;
   }
   buffer[line_length] = '\0';
@@ -677,7 +705,7 @@ static int is_bad_line(const char *line, size_t line_length) {
  * Tell whether a value is the one of a line, by decoding the line on its own
  * and comparing what both give when written out.
  *
- * @param struct json *value
+ * @param const struct json *value
  *   The value the reader gave.
  * @param const char *line
  *   The line, without its line end, with a zero byte after it.
@@ -685,7 +713,7 @@ static int is_bad_line(const char *line, size_t line_length) {
  * @return int
  *   1 when they are the same value; otherwise 0.
  */
-static int is_record_of_line(struct json *value, const char *line) {
+static int is_record_of_line(const struct json *value, const char *line) {
   struct json *expected = json_decode(line);
   if (expected == NULL) {
     return 0;
@@ -694,7 +722,7 @@ static int is_record_of_line(struct json *value, const char *line) {
   char *actual_text = json_encode(value);
   int has_expected_text = expected_text != NULL;
   int has_actual_text = actual_text != NULL;
-  int is_same = has_expected_text && has_actual_text && (strcmp(expected_text, actual_text) == 0);
+  int is_same = has_expected_text && has_actual_text && strcmp(expected_text, actual_text) == 0;
   allocator_free(expected_text);
   allocator_free(actual_text);
   json_destroy(expected);
@@ -756,7 +784,7 @@ static struct collected_records collect_records(struct ndjson_reader *reader, co
   collected.is_right = 1;
   struct json *value = NULL;
   enum ndjson_status status = ndjson_read_record(reader, &value);
-  while ((status == NDJSON_RECORD) && (collected.count < DAMAGED_RECORD_ROOM)) {
+  while (status == NDJSON_RECORD && collected.count < DAMAGED_RECORD_ROOM) {
     int is_record_right = check_record(reader, value, collected.count, text, length);
     if (is_record_right == 0) {
       collected.is_right = 0;
@@ -832,8 +860,8 @@ static int check_refusal(struct ndjson_reader *reader, size_t value_count, const
   size_t line = ndjson_reader_line(reader);
   const char *error = ndjson_reader_error(reader);
   int has_reason = error[0] != '\0';
-  int is_line_in_range = (line >= 1) && (line <= line_count);
-  int is_count_right = is_line_in_range && (value_count == line - 1);
+  int is_line_in_range = line >= 1 && line <= line_count;
+  int is_count_right = is_line_in_range && value_count == line - 1;
   int is_line_bad = is_refusal_line_bad(text, length, line);
   int is_right = has_reason && is_count_right;
   return is_right && is_line_bad;
@@ -855,7 +883,7 @@ static int check_refusal(struct ndjson_reader *reader, size_t value_count, const
  */
 static int check_end(struct ndjson_reader *reader, size_t value_count, size_t line_count) {
   const char *error = ndjson_reader_error(reader);
-  return (value_count == line_count) && (error[0] == '\0');
+  return value_count == line_count && error[0] == '\0';
 }
 
 /**
@@ -909,11 +937,11 @@ static int is_still_terminal(struct ndjson_reader *reader, enum ndjson_status fi
   struct json *value = earlier_value;
   enum ndjson_status status = ndjson_read_record(reader, &value);
   size_t line = ndjson_reader_line(reader);
-  int is_same = (status == first_status) && (value == NULL) && (line == first_line);
+  int is_same = status == first_status && value == NULL && line == first_line;
   json_destroy(earlier_value);
   if (first_status == NDJSON_FAILURE) {
     const char *error = ndjson_reader_error(reader);
-    is_same = is_same && (strcmp(error, first_error) == 0);
+    is_same = is_same && strcmp(error, first_error) == 0;
   }
   return is_same;
 }
@@ -935,16 +963,16 @@ static int is_still_terminal(struct ndjson_reader *reader, enum ndjson_status fi
 static int is_second_reading_same(struct ndjson_reader *reader, struct json **expected_values, size_t expected_count) {
   size_t index = 0;
   int is_same = 1;
-  while ((index < expected_count) && (is_same != 0)) {
+  while (index < expected_count && is_same != 0) {
     struct json *value = NULL;
     enum ndjson_status status = ndjson_read_record(reader, &value);
     size_t line = ndjson_reader_line(reader);
-    int is_next_line = (status == NDJSON_RECORD) && (line == index + 1);
+    int is_next_line = status == NDJSON_RECORD && line == index + 1;
     if (is_next_line != 0) {
       char *expected_text = json_encode(expected_values[index]);
       char *actual_text = json_encode(value);
-      int has_text = (expected_text != NULL) && (actual_text != NULL);
-      is_same = has_text && (strcmp(expected_text, actual_text) == 0);
+      int has_text = expected_text != NULL && actual_text != NULL;
+      is_same = has_text && strcmp(expected_text, actual_text) == 0;
       allocator_free(expected_text);
       allocator_free(actual_text);
     } else {
@@ -990,8 +1018,8 @@ static int check_round_trip(struct json **values, size_t value_count) {
     fclose(stream);
     return 0;
   }
-  rewind(stream);
-  struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
+  int seek_status = fseek(stream, 0, SEEK_SET);
+  struct ndjson_reader *reader = (seek_status == 0) ? ndjson_reader_create(stream, SIZE_MAX) : NULL;
   if (reader == NULL) {
     fclose(stream);
     return 0;
@@ -1044,7 +1072,7 @@ static int check_copy(struct ndjson_reader *reader, const char *text, size_t len
   if (is_still_terminal_right == 0) {
     is_right = 0;
   }
-  if ((collected.status == NDJSON_END) && (is_right != 0)) {
+  if (collected.status == NDJSON_END && is_right != 0) {
     int is_round_trip_right = check_round_trip(collected.values, collected.count);
     if (is_round_trip_right == 0) {
       is_right = 0;
@@ -1120,6 +1148,7 @@ int run_reader_unit_tests(void) {
   failures += check_position();
   failures += check_lost_file();
   failures += check_lost_pipe();
+  failures += check_unreadable_streams();
   if (failures > 0) {
     printf("%d checks of the reader failed.\n", failures);
     return EXIT_FAILURE;

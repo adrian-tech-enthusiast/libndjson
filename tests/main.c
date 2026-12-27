@@ -1,3 +1,8 @@
+/**
+ * @file main.c
+ * @brief Runs all tests of the library.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <allocator.h>
@@ -38,7 +43,7 @@ int main(void) {
     if (block_count != 0) {
       printf("[Failed] After test group %zu, %zu blocks are left.\n", i + 1, block_count);
     }
-    if ((status != EXIT_SUCCESS) || (block_count != 0)) {
+    if (status != EXIT_SUCCESS || block_count != 0) {
       return EXIT_FAILURE;
     }
   }

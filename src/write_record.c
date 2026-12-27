@@ -3,6 +3,7 @@
  * @brief Write a value on a line of its own.
  */
 
+#include <errno.h>
 #include <allocator.h>
 #include "../include/ndjson.h"
 
@@ -15,7 +16,7 @@
  *   The text.
  *
  * @return int
- *   0 on success; 1 when a write fails.
+ *   0 on success; 1 when a write fails, with the reason in errno.
  */
 static int write_line(FILE *stream, const char *text) {
   if (fputs(text, stream) == EOF) {
@@ -28,19 +29,26 @@ static int write_line(FILE *stream, const char *text) {
 }
 
 /** {@inheritdoc} */
-int ndjson_write_record(FILE *stream, struct json *value) {
+int ndjson_write_record(FILE *stream, const struct json *value) {
   if (stream == NULL) {
+    errno = EINVAL;
+    return 1;
+  }
+  // After a write that failed, the stream can end with a part of a line, and this value would
+  // be glued to it.
+  if (ferror(stream) != 0) {
+    errno = EIO;
     return 1;
   }
 
-  // The whole value is encoded before the first byte is written. json_encode()
-  // refuses a NULL, and its text has no line break: it writes one in a string or a
+  // The whole value is encoded before the first byte is written. json_encode() refuses a
+  // NULL, and says why in errno. Its text has no line break: it writes one in a string or a
   // key as \n or \r.
   char *text = json_encode(value);
   if (text == NULL) {
     return 1;
   }
   int write_status = write_line(stream, text);
-  allocator_free(text);
+  allocator_free(text); // It keeps errno.
   return write_status;
 }

@@ -5,7 +5,7 @@
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libndjson/actions/workflows/unit-tests.yml) |
 
 A C library that reads and writes NDJSON files: one JSON value on each line, so that a program can
-add to a file without reading it, and read it back one value at a time. It follows
+add to a file without reading all of it, and read it back one value at a time. It follows
 [NDJSON 1.0.0](https://github.com/ndjson/ndjson-spec), and each value is JSON as
 [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259) defines it.
 
@@ -16,12 +16,12 @@ add to a file without reading it, and read it back one value at a time. It follo
   byte-order mark at the start is dropped.
 - **Nothing skipped in silence:** an empty line, a line that isn't one JSON value, a zero byte or a
   line over your limit ends the reading with a reason that names the line. A line that isn't JSON
-  also names the byte where it goes wrong.
+  also names the byte where it goes wrong, and a file that can't be read has the system's reason.
 - **Large files:** only one line is in memory at a time, whatever the size of the file.
 - **One value, one line:** `ndjson_write_record()` writes a JSON value without spaces and ends its
   line with an LF. A line break in a string is written as `\n` or `\r`.
-- **Whole lines only:** a value that JSON doesn't have, such as a number that isn't finite, is refused
-  before the first byte is written, and a write that fails gives an error.
+- **No value glued to another one:** a value that can't be written is refused before its first byte.
+  After a write that failed, the stream takes no value any more, and `errno` says why.
 - **Built on libjson:** the values are its `struct json`.
 - **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
 
@@ -45,10 +45,10 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [4.0.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v4.0.0) or later | builds the values, reads them from a text and writes them as one |
-| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v2.1.0) or later | reads the lines |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | the one that libjson and libfile need | |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [2.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v2.3.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [5.0.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v5.0.0) or later | builds the values, reads them from a text and writes them as one |
+| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [3.1.1](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v3.1.1) or later | reads the lines, and opens a file to add to it |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.1.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.1.0) or later | libjson and libfile need it |
 
 ## Installation
 
@@ -135,50 +135,71 @@ Error: line 3: it is empty.
 - **Files from strangers:** the limit keeps a line without an end from taking all the memory. A value
   with more than 512 levels is refused, whatever the limit.
 
-### Example: write two values
+### Example: add a value to a file
 
 ```c
 #include <stdio.h>
 #include <stdlib.h>
+#include <filehelper.h>
 #include <ndjson.h>
 
-int main(void) {
-  struct json *city = json_empty_object();
-  struct json *numbers = json_decode("[1, 2.5, null]");
-  int status = 1;
-  if ((city != NULL) && (numbers != NULL)) {
-    json_push(city, json_object_string("name", "Quito"));
-    json_push(city, json_object_number("height", 2850));
-    status = ndjson_write_record(stdout, city);
-    status += ndjson_write_record(stdout, numbers);
+// Make the value {"name":"Quito","height":2850}. It is NULL when there is no memory left.
+static struct json *make_city(void) {
+  struct json *city = json_object();
+  int failure_count = json_object_add(city, "name", json_string("Quito"));
+  failure_count += json_object_add(city, "height", json_number(2850));
+  if (failure_count > 0) {
+    json_destroy(city);
+    return NULL;
   }
-  // The values are the caller's.
-  json_destroy(city);
-  json_destroy(numbers);
-  if (status != 0) {
-    fprintf(stderr, "Error: the values can't be written.\n");
+  return city;
+}
+
+int main(void) {
+  struct json *city = make_city();
+  if (city == NULL) {
+    fprintf(stderr, "Error: there is no memory left.\n");
     return EXIT_FAILURE;
   }
-  return EXIT_SUCCESS;
+  // A last line without a line break gets one first, so that the value isn't glued to it.
+  FILE *file = file_extend("cities.ndjson");
+  int is_added = file != NULL && ndjson_write_record(file, city) == 0;
+  if (is_added == 0) {
+    perror("cities.ndjson");
+  }
+  // The value is the caller's.
+  json_destroy(city);
+  // On a full disk, the error may show only here.
+  if (file_close(file) != 0 && is_added != 0) {
+    perror("cities.ndjson");
+    is_added = 0;
+  }
+  return (is_added != 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 ```
 
-It prints:
+It adds this line, and makes the file when there is none:
 
 ```
 {"name":"Quito","height":2850}
-[1,2.5,null]
 ```
 
-The library doesn't open or close files. When you close one that you wrote, check what `fclose()`
-returns: on a full disk, the error may show only there.
+- **After a write that failed,** the stream takes no value any more. The file can end with a part of
+  the line, with the whole value and no LF, or even before values of earlier calls, because the
+  stream has a buffer. Close it, and open the file with `file_extend()` again: what is there stays
+  on a line of its own. The reader refuses a part of a value, but a part of a number is a number too.
+- **Large numbers:** libjson keeps a number as a `double`. Whole numbers up to 2^53
+  (9007199254740992) are exact, and a longer one can become its neighbour. So write an id of that
+  length as a string.
+- **Your streams:** the library doesn't open or close files. `ndjson_write_record()` takes every
+  stream, such as `stdout`.
 
 ### Compiling
 
 Save the example as `my_program.c`, and link it with the library:
 
 ```bash
-gcc -o my_program my_program.c -lndjson -ljson -lallocator
+gcc -o my_program my_program.c -lndjson -ljson -lfile -lallocator
 ```
 
 ## API

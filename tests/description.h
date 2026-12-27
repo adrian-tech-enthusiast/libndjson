@@ -1,3 +1,7 @@
+/**
+ * @file description.h
+ * @brief Describes the values that a reader gives, in a form that a test can compare.
+ */
 #ifndef DESCRIPTION_H
 #define DESCRIPTION_H
 

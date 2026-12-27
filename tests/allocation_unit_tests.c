@@ -1,3 +1,9 @@
+/**
+ * @file allocation_unit_tests.c
+ * @brief Lets each allocation of the library fail once, and all from each one on.
+ */
+
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -108,9 +114,10 @@ static void write_long_line(char *line) {
  *   How the job ended.
  */
 static enum job_result create_reader(void) {
+  errno = 0;
   struct ndjson_reader *reader = ndjson_reader_create(stdin, 1);
   if (reader == NULL) {
-    return JOB_REFUSED;
+    return (errno == ENOMEM) ? JOB_REFUSED : JOB_WRONG;
   }
   ndjson_reader_destroy(reader);
   return JOB_DONE;
@@ -128,13 +135,13 @@ static enum job_result create_reader(void) {
 static int is_memory_missing(struct ndjson_reader *reader) {
   struct json *value = NULL;
   enum ndjson_status status = ndjson_read_record(reader, &value);
-  if ((status != NDJSON_FAILURE) || (value != NULL)) {
+  if (status != NDJSON_FAILURE || value != NULL) {
     json_destroy(value);
     return 0;
   }
   const char *error = ndjson_reader_error(reader);
   // The first is this library's reason, and the second is libjson's.
-  return (strcmp(error, "line 1: there is no memory left for the line") == 0) || (strcmp(error, "line 1: the memory is missing") == 0);
+  return strcmp(error, "line 1: there is no memory left for the line") == 0 || strcmp(error, "line 1: the memory is missing") == 0;
 }
 
 /**
@@ -155,10 +162,11 @@ static enum job_result read_long_string(FILE *stream) {
   struct json *value = NULL;
   enum ndjson_status status = ndjson_read_record(reader, &value);
   if (status == NDJSON_RECORD) {
-    size_t length = (value->type == JSON_STRING) ? strlen(value->value) : 0;
+    const char *string = json_node_to_text(value);
+    size_t length = (string != NULL) ? strlen(string) : 0;
     result = (length == LONG_STRING_LENGTH) ? JOB_DONE : JOB_WRONG;
   } else if (status == NDJSON_FAILURE) {
-    result = (is_memory_missing(reader) != 0) ? JOB_REFUSED : JOB_WRONG;
+    result = is_memory_missing(reader) ? JOB_REFUSED : JOB_WRONG;
   } else {
     printf("  The file ends before its first line.\n");
   }
@@ -209,26 +217,30 @@ static enum job_result write_string(void) {
   if (stream == NULL) {
     return JOB_WRONG;
   }
-  // The value itself takes no memory.
-  char text[] = "Quito";
-  struct json value = {.type = JSON_STRING, .value = text};
-  int status = ndjson_write_record(stream, &value);
-  long length = ftell(stream);
+  struct json *value = json_string("Quito");
+  errno = 0;
+  int status = ndjson_write_record(stream, value);
+  // Without the memory for the value itself, there is nothing to write.
+  int expected_error = (value != NULL) ? ENOMEM : EINVAL;
+  int is_refused = status == 1 && errno == expected_error && ftell(stream) == 0;
+  static const char line[] = "\"Quito\"\n";
+  int is_written = status == 0 && unit_test_stream_holds(stream, line, sizeof(line) - 1);
+  json_destroy(value);
   fclose(stream);
-  if ((status == 0) && (length == (long)strlen("\"Quito\"\n"))) {
+  if (is_written != 0) {
     return JOB_DONE;
   }
-  return ((status == 1) && (length == 0)) ? JOB_REFUSED : JOB_WRONG;
+  return (is_refused != 0) ? JOB_REFUSED : JOB_WRONG;
 }
 
 /**
- * Encode the string that write_string() writes.
+ * Make and encode the string that write_string() writes.
  */
 static void encode_string(void) {
-  char text[] = "Quito";
-  struct json value = {.type = JSON_STRING, .value = text};
-  char *encoded_text = json_encode(&value);
+  struct json *value = json_string("Quito");
+  char *encoded_text = json_encode(value);
   allocator_free(encoded_text);
+  json_destroy(value);
 }
 
 /**
@@ -250,7 +262,7 @@ static int check_job(const struct allocating_job *job, struct allocator_counter 
   size_t json_call_count = allocator_counter_calls(counter) - earlier_call_count;
   enum job_result result = job->run();
   size_t call_count = allocator_counter_calls(counter) - earlier_call_count - json_call_count;
-  int is_as_expected = (result == JOB_DONE) && (call_count == job->own_call_count + json_call_count);
+  int is_as_expected = result == JOB_DONE && call_count == job->own_call_count + json_call_count;
   for (size_t i = 1; i <= call_count; i++) {
     allocator_counter_fail_once(counter, i);
     enum job_result result_of_one = job->run();
@@ -258,7 +270,7 @@ static int check_job(const struct allocating_job *job, struct allocator_counter 
     enum job_result result_of_all = job->run();
     allocator_counter_fail_none(counter);
     size_t block_count = allocator_counter_blocks(counter);
-    if ((result_of_one != JOB_REFUSED) || (result_of_all != JOB_REFUSED) || (block_count != 0)) {
+    if (result_of_one != JOB_REFUSED || result_of_all != JOB_REFUSED || block_count != 0) {
       printf("  Allocation %zu fails: results %d and %d, and %zu blocks are left.\n", i, (int)result_of_one, (int)result_of_all, block_count);
       is_as_expected = 0;
     }
@@ -285,7 +297,7 @@ static int check_long_line(struct allocator_counter *counter) {
     return unit_test_report("ndjson_read_record()", 0, "a temporary file can't be made");
   }
   size_t earlier_call_count = allocator_counter_calls(counter);
-  struct ndjson_reader *reader = ndjson_reader_create(stream, 4);
+  struct ndjson_reader *reader = ndjson_reader_create(stream, LONG_STRING_LENGTH / 10);
   struct json *value = NULL;
   enum ndjson_status status = ndjson_read_record(reader, &value);
   size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
@@ -293,7 +305,7 @@ static int check_long_line(struct allocator_counter *counter) {
   ndjson_reader_destroy(reader);
   fclose(stream);
   // One for the reader and one for the line, which never grows.
-  return unit_test_report("ndjson_read_record()", (status == NDJSON_FAILURE) && (call_count == 2), "a line over the limit isn't kept");
+  return unit_test_report("ndjson_read_record()", status == NDJSON_FAILURE && call_count == 2, "a line over the limit isn't kept");
 }
 
 /** {@inheritdoc} */
