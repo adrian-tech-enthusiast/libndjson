@@ -11,8 +11,8 @@ add to a file without reading all of it, and read it back one value at a time. I
 
 ## Features
 
-- **One value at a time:** `ndjson_read_record()` gives the value on the next line, whatever the
-  line's length. Lines end with an LF or a CRLF, the last one also with nothing, and a UTF-8
+- **One value at a time:** `ndjson_read_record()` gives the value on the next line, which can be as
+  long as your limit. Lines end with an LF or a CRLF, the last one also with nothing, and a UTF-8
   byte-order mark at the start is dropped.
 - **Nothing skipped in silence:** an empty line, a line that isn't one JSON value, a zero byte or a
   line over your limit ends the reading with a reason that names the line. A line that isn't JSON
@@ -135,10 +135,14 @@ Error: line 3: it is empty.
 
 - **What a value must hold** is your program's rule: its type and its keys. `ndjson_reader_line()`
   gives the line for a message about it.
-- **The limit** counts the bytes of a line, its line break not included. Pass `SIZE_MAX` for no
-  limit.
+- **The limit** counts the bytes of a line, without its line break and without a byte-order mark.
+  Pass `SIZE_MAX` for no limit.
 - **Files from strangers:** the limit keeps a line without an end from taking all the memory. A
   value with more than 512 levels is refused, whatever the limit.
+- **A file whose writer was stopped:** a last line without a line break counts as a whole one. The
+  reader refuses a part of a value, but a part of a number is a number too: 285 of 2850. Only a line
+  break at the end of the file says that the last line is whole, so look at its last byte when a
+  lost digit matters.
 
 ### Example: add a value to a file
 
@@ -195,14 +199,17 @@ It adds this line, and makes the file when there is none:
   on a line of its own. The reader refuses a part of a value, but a part of a number is a number
   too.
 - **Large numbers:** libjson keeps a number as a `double`. Whole numbers up to 2^53
-  (9007199254740992) are exact, and a longer one can become its neighbour. So write an id of that
-  length as a string.
+  (9007199254740992) are exact, and a larger one can become its neighbour. So write an id above that
+  as a string.
+- **One program at a time adds to a file.** The lines of two would be mixed, because a stream writes
+  its buffer in pieces, and not line by line. The header of libfile says at `file_extend()` how a
+  lock keeps the second program away.
 - **Your streams:** the library doesn't open or close files. `ndjson_write_record()` takes every
   stream, such as `stdout`.
 
 ### Compiling
 
-Save the example as `my_program.c`, and link it with the library:
+Save an example as `my_program.c`, and link it with the library:
 
 ```bash
 gcc -o my_program my_program.c -lndjson -ljson -lfile -lallocator
