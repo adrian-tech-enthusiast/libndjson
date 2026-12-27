@@ -97,7 +97,7 @@ int ndjson_write_record(FILE *stream, const struct json *value);
  *   The reader, which ndjson_reader_destroy() frees. NULL with the reason in errno: EINVAL
  *   when the stream is NULL or the size is 0, and ENOMEM when there is no memory left.
  */
-struct ndjson_reader *ndjson_reader_create(FILE *stream, size_t max_line_size);
+struct ndjson_reader* ndjson_reader_create(FILE *stream, size_t max_line_size);
 
 /**
  * Read the value on the next line.
@@ -154,7 +154,7 @@ size_t ndjson_reader_line(const struct ndjson_reader *reader);
  *   have no line: "there is no reader", for NULL, and "there is nowhere to put the value". The
  *   reader owns the text.
  */
-const char *ndjson_reader_error(const struct ndjson_reader *reader);
+const char* ndjson_reader_error(const struct ndjson_reader *reader);
 
 /**
  * Free a reader. The file stays open, and the values stay the caller's.

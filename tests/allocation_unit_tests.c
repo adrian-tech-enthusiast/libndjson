@@ -14,7 +14,6 @@
 #include <test.h>
 #include "../include/ndjson.h"
 #include "allocation_unit_tests.h"
-#include "test_memory.h"
 
 /**
  * The letters of the long string: more than the room for the first line, so that the room grows
@@ -48,16 +47,16 @@ struct memory_job {
    * Does the job, and frees everything. ALLOCATOR_JOB_FAILED says that memory was missing, and
    * that the library told it as its header says.
    *
-   * @var allocator_job run.
+   * @var allocator_job_function run.
    */
-  allocator_job run;
+  allocator_job_function run;
 
   /**
    * Does only what libjson does in the job; NULL when that is nothing.
    *
-   * @var allocator_job run_json.
+   * @var allocator_job_function run_json.
    */
-  allocator_job run_json;
+  allocator_job_function run_json;
 
   /**
    * How often the job asks for memory, without libjson.
@@ -221,17 +220,17 @@ static enum allocator_job_result encode_string(void *context) {
 /**
  * Count how often a job asks for memory when there is enough.
  *
- * @param allocator_job run
+ * @param allocator_job_function run
  *   The job, or NULL.
  *
  * @return size_t
  *   How often; SIZE_MAX when it fails all the same.
  */
-static size_t count_requests(allocator_job run) {
+static size_t count_requests(allocator_job_function run) {
   if (run == NULL) {
     return 0;
   }
-  const struct allocator_counter *counter = test_memory_counter();
+  const struct allocator_counter *counter = allocator_counter_of_program();
   size_t earlier_count = allocator_counter_calls(counter);
   enum allocator_job_result result = run(NULL);
   size_t later_count = allocator_counter_calls(counter);
@@ -250,7 +249,7 @@ static size_t count_requests(allocator_job run) {
  *   The number of checks that failed: 0 or 1.
  */
 static int check_no_memory_from(const struct memory_job *job, size_t request_count) {
-  struct allocator_counter *counter = test_memory_counter();
+  struct allocator_counter *counter = allocator_counter_of_program();
   size_t earlier_block_count = allocator_counter_blocks(counter);
   int wrong_count = 0;
   for (size_t request = 1; request <= request_count; request++) {
@@ -284,7 +283,7 @@ static int check_job(const struct memory_job *job) {
   if (is_count_right == 0) {
     return failure_count;
   }
-  struct allocator_counter *counter = test_memory_counter();
+  struct allocator_counter *counter = allocator_counter_of_program();
   struct allocator_counter_report report = allocator_counter_fail_each(counter, job->run, NULL, request_count + 1);
   (void)snprintf(name, sizeof(name), "each of the %zu requests fails alone (%zu wrong, the first is %zu)", request_count, report.wrong_count, report.first_wrong);
   failure_count += unit_test_report(job->subject, report.wrong_count == 0 && report.failed_count == request_count, name);
@@ -302,7 +301,7 @@ static int check_refused_line(void) {
   char line[LINE_SIZE];
   write_long_line(line);
   FILE *stream = unit_test_open_text(line, LINE_SIZE - 1);
-  const struct allocator_counter *counter = test_memory_counter();
+  const struct allocator_counter *counter = allocator_counter_of_program();
   size_t earlier_count = allocator_counter_calls(counter);
   struct ndjson_reader *reader = ndjson_reader_create(stream, LETTER_COUNT / 10);
   struct json *value = NULL;

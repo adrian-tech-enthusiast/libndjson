@@ -194,7 +194,7 @@ static int is_refused(FILE *stream, const struct json *value, int expected_error
  * @return struct json*
  *   The outermost array; NULL when it can't be made.
  */
-static struct json *make_levels(int level_count) {
+static struct json* make_levels(int level_count) {
   struct json *outermost = json_array();
   for (int level = 1; level < level_count; level++) {
     struct json *array = json_array();

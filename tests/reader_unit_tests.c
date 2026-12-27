@@ -37,7 +37,7 @@
  * @return FILE*
  *   The stream, which the caller closes; NULL when it can't be opened.
  */
-typedef FILE *(*text_opener)(const char *text, size_t length);
+typedef FILE* (*open_text_function)(const char *text, size_t length);
 
 /**
  * An NDJSON text, and what a reader finds in it.
@@ -166,13 +166,13 @@ static const struct text_case limit_cases[] = {
  *   Where the text is read from.
  * @param const struct text_case *test
  *   The text, and what it gives.
- * @param text_opener open_text
+ * @param open_text_function open_text
  *   Opens the stream to read from.
  *
  * @return int
  *   The number of checks that failed: 0 or 1.
  */
-static int check_text(const char *subject, const struct text_case *test, text_opener open_text) {
+static int check_text(const char *subject, const struct text_case *test, open_text_function open_text) {
   char bytes[TEXT_SIZE];
   size_t length = strlen(test->text);
   for (size_t i = 0; i < length; i++) {

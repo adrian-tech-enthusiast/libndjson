@@ -45,10 +45,10 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [2.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v2.3.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [5.0.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v5.0.0) or later | builds the values, reads them from a text and writes them as one |
-| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [3.1.1](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v3.1.1) or later | reads the lines, and opens a file to add to it |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.1.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.1.0) or later | libjson and libfile need it |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.0.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [5.0.1](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v5.0.1) or later | builds the values, reads them from a text and writes them as one |
+| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [3.1.2](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v3.1.2) or later | reads the lines, and opens a file to add to it |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.1.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.1.1) or later | libjson and libfile need it |
 
 ## Installation
 
@@ -153,7 +153,7 @@ Error: line 3: it is empty.
 #include <ndjson.h>
 
 // Make the value {"name":"Quito","height":2850}. It is NULL when there is no memory left.
-static struct json *make_city(void) {
+static struct json* make_city(void) {
   struct json *city = json_object();
   int failure_count = json_object_add(city, "name", json_string("Quito"));
   failure_count += json_object_add(city, "height", json_number(2850));
@@ -227,10 +227,27 @@ Each function is described in [`include/ndjson.h`](include/ndjson.h):
 | `ndjson_reader_error()` | says why the file was refused, and on which line |
 | `ndjson_write_record()` | writes one value, and ends its line |
 
+## How it is built
+
+Each file of `src/` is one part, and each one calls only those above it:
+
+| File | What it does |
+|---|---|
+| `reader_line.c` | takes off what a line has besides its text: the byte-order mark and the line break |
+| `reader_refusal.c` | keeps why a line is refused, in words and with its number |
+| `reader.c` | reads one value after the other |
+| `write_record.c` | writes a value on a line of its own |
+
+So `ndjson_read_record()` in `reader.c` takes the next line of the file from libfile.
+`reader_line.c` takes the byte-order mark and the line break off, and what is left goes to libjson,
+which gives the value. When the line can't be read, is too long, is empty, has a zero byte or is no
+JSON, `reader_refusal.c` writes why, and the reading ends. `ndjson_write_record()` lets libjson
+write the whole text first, and then writes it as one line.
+
 ## From version 1 to version 2
 
-The values are those of libjson 5, whose README says
-[what your program changes for them](https://github.com/adrian-tech-enthusiast/libjson#from-version-4-to-version-5).
+The values are those of libjson 5. The section "From version 4 to version 5" of [its
+README](https://github.com/adrian-tech-enthusiast/libjson) says what your program changes for them.
 The functions of this library keep their names and their arguments, so the compiler finds nothing
 here. But these calls answer otherwise:
 
