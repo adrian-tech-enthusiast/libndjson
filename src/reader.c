@@ -8,7 +8,7 @@
 #include <string.h>
 #include <allocator.h>
 #include <filehelper.h>
-#include "reader.h"
+#include "../include/ndjson.h"
 
 _Static_assert(SIZE_MAX <= UINT64_MAX, "libndjson needs a size_t of at most 64 bits: a reader's error text has room for numbers of 20 digits");
 
@@ -22,6 +22,12 @@ _Static_assert(SIZE_MAX <= UINT64_MAX, "libndjson needs a size_t of at most 64 b
  * The number of bytes of the byte-order mark.
  */
 #define BYTE_ORDER_MARK_LENGTH 3
+
+/**
+ * The room for the reason of a refusal. The longest ones come from libjson, which
+ * says how much they take.
+ */
+#define ERROR_SIZE JSON_ERROR_TEXT_SIZE
 
 /**
  * The most bytes of a line that its limit doesn't count: the byte-order mark, a CR
@@ -45,6 +51,47 @@ _Static_assert(SIZE_MAX <= UINT64_MAX, "libndjson needs a size_t of at most 64 b
  * line.
  */
 #define SYSTEM_REASON_SIZE (JSON_REASON_SIZE - sizeof(UNREADABLE))
+
+/**
+ * A reader: it gives the lines of a file to the JSON decoder.
+ */
+struct ndjson_reader {
+
+  /**
+   * The file. It is the caller's, and is never closed here.
+   *
+   * @var FILE *stream.
+   */
+  FILE *stream;
+
+  /**
+   * The most bytes a line may take, its line break not counted.
+   *
+   * @var size_t max_line_size.
+   */
+  size_t max_line_size;
+
+  /**
+   * The number of the last line, from 1; 0 before the first one.
+   *
+   * @var size_t line_number.
+   */
+  size_t line_number;
+
+  /**
+   * The last answer. NDJSON_END and NDJSON_FAILURE stay.
+   *
+   * @var enum ndjson_status status.
+   */
+  enum ndjson_status status;
+
+  /**
+   * The reason of the refusal; empty without one.
+   *
+   * @var char error[ERROR_SIZE].
+   */
+  char error[ERROR_SIZE];
+};
 
 /**
  * A line in the memory, or what is left of it.
@@ -146,7 +193,7 @@ static enum ndjson_status refuse_unread_file(struct ndjson_reader *reader, int e
  * @return enum ndjson_status
  *   NDJSON_FAILURE.
  */
-static enum ndjson_status refuse_unread_line(struct ndjson_reader *reader, int error_number) {
+static enum ndjson_status refuse_failed_read(struct ndjson_reader *reader, int error_number) {
   if (error_number == EMSGSIZE) {
     return refuse_long_line(reader);
   }
@@ -299,7 +346,7 @@ static enum ndjson_status read_value(struct ndjson_reader *reader, struct json *
 
   reader->line_number++;
   if (line_status == FILE_FAILURE) {
-    return refuse_unread_line(reader, error_number);
+    return refuse_failed_read(reader, error_number);
   }
   struct text_line line = {bytes, length};
   enum ndjson_status status = decode_line(reader, &line, value_out);

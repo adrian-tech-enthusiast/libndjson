@@ -5,11 +5,15 @@
  * All memory comes from liballocator, also that of the values.
  *
  * A number is kept as a double. Whole numbers up to 2^53 (9007199254740992) on both sides of 0
- * are exact, and a longer one can become its neighbour. So an id of that length belongs in a
- * string (RFC 8259, section 6).
+ * are exact, and a larger one can become its neighbour. So an id above that belongs in a string
+ * (RFC 8259, section 6).
  *
  * One thread at a time may use a reader, and one at a time may write to a stream. Several may
  * write the same value, as long as none changes it.
+ *
+ * One program at a time may add to a file: the lines of two would be mixed, because a stream
+ * writes its buffer in pieces, and not line by line. libfile's file_extend() says how a lock
+ * keeps the second one away.
  *
  * @see https://github.com/ndjson/ndjson-spec
  *   NDJSON 1.0.0 (2014), sections 3.1 and 3.2.
@@ -86,7 +90,8 @@ int ndjson_write_record(FILE *stream, const struct json *value);
  *   The file, at its start. The caller opens and closes it. After each value it
  *   stands at the start of the next line.
  * @param size_t max_line_size
- *   The most bytes a line may take, its line break not counted; at least 1.
+ *   The most bytes a line may take, at least 1. Its line break isn't counted, nor is a
+ *   byte-order mark at the start of the file.
  *
  * @return struct ndjson_reader*
  *   The reader, which ndjson_reader_destroy() frees. NULL with the reason in errno: EINVAL
@@ -100,6 +105,10 @@ struct ndjson_reader *ndjson_reader_create(FILE *stream, size_t max_line_size);
  * A line ends with an LF or a CRLF, and one that isn't JSON is refused, as section
  * 3.2 of NDJSON says. An empty line is refused too, where it allows to skip it.
  *
+ * A last line without a line break counts as a whole one. When the program that wrote it was
+ * stopped inside a number, the part that is there is a number too: 285 of 2850. Only a line
+ * break at the end of the file says that the last line is whole.
+ *
  * After NDJSON_END or NDJSON_FAILURE, every later call gives the same answer. A
  * NULL value_out is a failure like any other, and so is a stream on which an earlier read or
  * write has failed.
@@ -111,7 +120,7 @@ struct ndjson_reader *ndjson_reader_create(FILE *stream, size_t max_line_size);
  *   frees it with json_destroy(); it stays valid after the reader is gone.
  *
  * @return enum ndjson_status
- *   NDJSON_RECORD, NDJSON_END or NDJSON_FAILURE.
+ *   NDJSON_RECORD, NDJSON_END or NDJSON_FAILURE, which is also the answer without a reader.
  */
 enum ndjson_status ndjson_read_record(struct ndjson_reader *reader, struct json **value_out);
 
@@ -141,8 +150,9 @@ size_t ndjson_reader_line(const struct ndjson_reader *reader);
  *   that isn't one JSON value also has the byte where it goes wrong, from 1, such
  *   as "line 3, column 14: a comma or ] is expected here". A byte-order mark isn't
  *   counted. A file that can't be read has the system's reason, such as "line 1: the file
- *   can't be read: Is a directory", in the language that the program has set. The reader owns
- *   the text.
+ *   can't be read: Is a directory", in the language that the program has set. Two reasons
+ *   have no line: "there is no reader", for NULL, and "there is nowhere to put the value". The
+ *   reader owns the text.
  */
 const char *ndjson_reader_error(const struct ndjson_reader *reader);
 
