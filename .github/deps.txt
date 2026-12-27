@@ -3,4 +3,5 @@ liballocator v2.3.0 public
 libstr v5.1.0 public
 libfile v3.1.1 public
 libjson v5.0.0 public
+libprng v3.0.0 public tests
 libtest v2.1.0 public tests
