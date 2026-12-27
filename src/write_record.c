@@ -1,3 +1,8 @@
+/**
+ * @file write_record.c
+ * @brief Write a value on a line of its own.
+ */
+
 #include <allocator.h>
 #include "../include/ndjson.h"
 
@@ -27,6 +32,7 @@ int ndjson_write_record(FILE *stream, struct json *value) {
   if (stream == NULL) {
     return 1;
   }
+
   // The whole value is encoded before the first byte is written. json_encode()
   // refuses a NULL, and its text has no line break: it writes one in a string or a
   // key as \n or \r.
