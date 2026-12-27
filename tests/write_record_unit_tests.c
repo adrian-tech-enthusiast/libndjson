@@ -1,7 +1,7 @@
 /**
  * @file write_record_unit_tests.c
- * @brief Tests ndjson_write_record(): the lines, the refusals, a full disk, and values that are
- *   added to a file.
+ * @brief The tests of ndjson_write_record(): the lines, the refusals, a full disk, and values that
+ *   are added to a file.
  */
 
 #include <errno.h>
@@ -12,7 +12,7 @@
 #include <filehelper.h>
 #include <test.h>
 #include "../include/ndjson.h"
-#include "description.h"
+#include "answers.h"
 #include "write_record_unit_tests.h"
 
 /**
@@ -29,11 +29,6 @@
  * The file that values are added to.
  */
 #define FILE_NAME "values.ndjson"
-
-/**
- * The most values that are read from it.
- */
-#define MAX_VALUE_COUNT 10
 
 /**
  * A value, and the line it is written as.
@@ -111,30 +106,23 @@ struct added_case {
   const char *expected;
 
   /**
-   * The values that a reader gives then, as describe_all() writes them.
+   * What a reader gives then.
    *
-   * @var const char *values.
+   * @var struct answers answers.
    */
-  const char *values;
-
-  /**
-   * The reason of the refusal; empty when the file is read to its end.
-   *
-   * @var const char *error.
-   */
-  const char *error;
+  struct answers answers;
 };
 
 /**
  * The files that a value is added to. The last three end as a write that failed leaves them.
  */
 static const struct added_case added_cases[] = {
-  {"an empty file", "", "34\n", "1:34", ""},
-  {"a file whose last line ends with an LF", "12\n", "12\n34\n", "1:12 2:34", ""},
-  {"a file whose last line has no line break", "12", "12\n34\n", "1:12 2:34", ""},
-  {"a file with a part of an object", "5\n{\"id\"", "5\n{\"id\"\n34\n", "1:5", "line 2, column 6: a colon is expected here"},
-  {"a file with a part of a string", "\"Qui", "\"Qui\n34\n", "", "line 1, column 1: this string never closes"},
-  {"a file with a part of a number", "1", "1\n34\n", "1:1 2:34", ""},
+  {"an empty file", "", "34\n", {.values = "1:34", .last_status = NDJSON_END, .last_line = 1}},
+  {"a file whose last line ends with an LF", "12\n", "12\n34\n", {.values = "1:12 2:34", .last_status = NDJSON_END, .last_line = 2}},
+  {"a file whose last line has no line break", "12", "12\n34\n", {.values = "1:12 2:34", .last_status = NDJSON_END, .last_line = 2}},
+  {"a file with a part of an object", "5\n{\"id\"", "5\n{\"id\"\n34\n", {.values = "1:5", .last_status = NDJSON_FAILURE, .last_line = 2, .reason = "line 2, column 6: a colon is expected here"}},
+  {"a file with a part of a string", "\"Qui", "\"Qui\n34\n", {.values = "", .last_status = NDJSON_FAILURE, .last_line = 1, .reason = "line 1, column 1: this string never closes"}},
+  {"a file with a part of a number", "1", "1\n34\n", {.values = "1:1 2:34", .last_status = NDJSON_END, .last_line = 2}},
 };
 
 /**
@@ -338,41 +326,52 @@ static int check_failed_read(void) {
 }
 
 /**
- * Add the value 34 to a file as the header says, and read the file.
+ * Add the value 34 to the file as the header says.
  *
- * @param const struct added_case *added_case
+ * @param const struct added_case *test
+ *   The file, and what it is afterwards.
+ *
+ * @return int
+ *   How many things were wrong.
+ */
+static int add_value(const struct added_case *test) {
+  size_t earlier_length = strlen(test->earlier_text);
+  size_t expected_length = strlen(test->expected);
+  struct json *value = json_number(34);
+  int wrong_count = unit_test_write_file(FILE_NAME, test->earlier_text, earlier_length);
+  FILE *stream = file_extend(FILE_NAME);
+  wrong_count += ndjson_write_record(stream, value) != 0;
+  wrong_count += file_close(stream) != 0;
+  json_destroy(value);
+  wrong_count += !unit_test_file_holds(FILE_NAME, test->expected, expected_length);
+  return wrong_count;
+}
+
+/**
+ * Add a value to a file, and read all of them.
+ *
+ * @param const struct added_case *test
  *   The file, and what it is afterwards.
  *
  * @return int
  *   The number of failures.
  */
-static int check_added_value(const struct added_case *added_case) {
-  size_t earlier_length = strlen(added_case->earlier_text);
-  size_t expected_length = strlen(added_case->expected);
-  struct json *value = json_number(34);
-  int wrong_count = unit_test_write_file(FILE_NAME, added_case->earlier_text, earlier_length);
-  FILE *stream = file_extend(FILE_NAME);
-  wrong_count += ndjson_write_record(stream, value) != 0;
-  wrong_count += file_close(stream) != 0;
-  json_destroy(value);
-  wrong_count += !unit_test_file_holds(FILE_NAME, added_case->expected, expected_length);
-
-  stream = file_open(FILE_NAME);
+static int check_added_value(const struct added_case *test) {
+  int wrong_count = add_value(test);
+  FILE *stream = file_open(FILE_NAME);
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
-  struct description description;
-  (void)describe_all(reader, MAX_VALUE_COUNT, &description); // The reason says how it ended.
-  wrong_count += strcmp(description.text, added_case->values) != 0;
-  const char *error = ndjson_reader_error(reader);
-  wrong_count += strcmp(error, added_case->error) != 0;
+  struct answers actual;
+  answers_read(reader, &actual);
+  wrong_count += answers_compare(&actual, &test->answers);
   ndjson_reader_destroy(reader);
   wrong_count += file_close(stream) != 0;
   wrong_count += remove(FILE_NAME) != 0;
-  return unit_test_report(SUBJECT, wrong_count == 0, added_case->name);
+  return unit_test_report(SUBJECT, wrong_count == 0, test->name);
 }
 
 /** {@inheritdoc} */
 int run_write_record_unit_tests(void) {
-  int failures = unit_test_enter_folder("build");
+  int failures = 0;
   for (size_t i = 0; i < sizeof(value_cases) / sizeof(value_cases[0]); i++) {
     failures += check_line(&value_cases[i]);
   }
@@ -384,6 +383,5 @@ int run_write_record_unit_tests(void) {
   for (size_t i = 0; i < sizeof(added_cases) / sizeof(added_cases[0]); i++) {
     failures += check_added_value(&added_cases[i]);
   }
-  failures += unit_test_leave_folder();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -1,53 +1,44 @@
 /**
  * @file main.c
- * @brief Runs all tests of the library.
+ * @brief The test program: it runs each group of tests in a folder of its own.
  */
 
-#include <stdio.h>
+#include <stddef.h>
 #include <stdlib.h>
-#include <allocator.h>
 #include <allocator_counter.h>
+#include <test.h>
 #include "allocation_unit_tests.h"
+#include "damage_unit_tests.h"
 #include "random_unit_tests.h"
 #include "reader_unit_tests.h"
+#include "test_memory.h"
+#include "unreadable_unit_tests.h"
 #include "write_record_unit_tests.h"
 
 /**
- * Run every unit test, and check after each group that no block is left.
+ * Run every group. None may leave a block of memory, an open file or a file in the folder.
  *
  * @return int
- *   EXIT_SUCCESS when all of them pass; otherwise EXIT_FAILURE.
+ *   EXIT_SUCCESS when every check passed; otherwise EXIT_FAILURE.
  */
 int main(void) {
-  // The counter stands before malloc(), and has to stay as long as the program
-  // uses memory.
-  static struct allocator_counter counter;
-  if (allocator_counter_start(&counter, NULL) != 0) {
-    printf("[Failed] The counter could not be started.\n");
+  struct allocator_counter *counter = test_memory_counter();
+  if (allocator_counter_install(counter) != 0) {
+    (void)unit_test_report("the counter", 0, "stands before malloc()");  // The program ends with a failure anyway.
     return EXIT_FAILURE;
   }
-  const struct allocator counting_allocator = allocator_counter_functions(&counter);
-  if (allocator_set(&counting_allocator) != 0) {
-    printf("[Failed] The counter could not be set as the allocator.\n");
+  if (unit_test_enter_folder("build") != 0) {
     return EXIT_FAILURE;
   }
-
-  int (*groups[])(void) = {
-    run_write_record_unit_tests,
-    run_reader_unit_tests,
-    run_random_unit_tests
+  static const struct unit_test_group groups[] = {
+    {"writing a value", run_write_record_unit_tests},
+    {"the reader", run_reader_unit_tests},
+    {"files that can't be read", run_unreadable_unit_tests},
+    {"damaged copies of a text", run_damage_unit_tests},
+    {"random values and texts", run_random_unit_tests},
+    {"missing memory", run_allocation_unit_tests},
   };
-  for (size_t i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
-    int status = groups[i]();
-    size_t block_count = allocator_counter_blocks(&counter);
-    if (block_count != 0) {
-      printf("[Failed] After test group %zu, %zu blocks are left.\n", i + 1, block_count);
-    }
-    if (status != EXIT_SUCCESS || block_count != 0) {
-      return EXIT_FAILURE;
-    }
-  }
-
-  // This one makes allocations fail.
-  return run_allocation_unit_tests(&counter);
+  int status = unit_test_run_groups(groups, sizeof(groups) / sizeof(groups[0]), test_memory_blocks, counter);
+  int folder_status = unit_test_leave_folder();
+  return (folder_status == 0) ? status : EXIT_FAILURE;
 }

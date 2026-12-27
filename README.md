@@ -32,12 +32,12 @@ add to a file without reading all of it, and read it back one value at a time. I
 | [NDJSON 1.0.0](https://github.com/ndjson/ndjson-spec) (2014), sections 3.1 and 3.2 | one JSON text on each line, ended with an LF; a CRLF is read too | `ndjson_write_record()`, `ndjson_read_record()` |
 | [RFC 8259, The JavaScript Object Notation (JSON) Data Interchange Format](https://www.rfc-editor.org/rfc/rfc8259) (IETF, 2017, STD 90) | what one JSON text is; libjson reads and writes it. A reader may ignore a byte-order mark (section 8.1), and this one does at the start of a file | `ndjson_read_record()` |
 
-- **An empty line is refused,** with its number. Section 3.2 of NDJSON lets a reader skip it, and says
-  that this should be a setting. Here it is none.
-- **Nobody checks that a text is UTF-8,** which section 3.1 of NDJSON and section 8.1 of the RFC ask for.
-  The bytes of a string are read and written as they are.
-- **The reader takes more than the writer gives:** a last line without a line break, and a CR wherever
-  JSON allows a space.
+- **An empty line is refused,** with its number. Section 3.2 of NDJSON lets a reader skip it, and
+  says that this should be a setting. Here it is none.
+- **Nobody checks that a text is UTF-8,** which section 3.1 of NDJSON and section 8.1 of the RFC ask
+  for. The bytes of a string are read and written as they are.
+- **The reader takes more than the writer gives:** a last line without a line break, and a CR
+  wherever JSON allows a space.
 
 ## Requirements
 
@@ -71,10 +71,15 @@ libraries above, these commands install version 1.0.1:
    ldconfig -p | grep libndjson.so
    ```
 
-To put the library into your program instead, link `libndjson.a` from the same release, and after it
-`libjson.a`, `libfile.a`, `libstr.a` and `liballocator.a`, in this order. To build the library
-yourself, clone the repository, run `.github/build.sh`, and then `sudo .github/build.sh install`,
-which writes to `/usr/local`, or to the folder in `PREFIX`.
+To put the library into your program instead, link `libndjson.a` from the same release, and the
+other four after it, in this order:
+
+```bash
+gcc -o my_program my_program.c libndjson.a libjson.a libfile.a libstr.a liballocator.a
+```
+
+To build the library yourself, clone the repository, run `.github/build.sh`, and then
+`sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
 
@@ -132,8 +137,8 @@ Error: line 3: it is empty.
   gives the line for a message about it.
 - **The limit** counts the bytes of a line, its line break not included. Pass `SIZE_MAX` for no
   limit.
-- **Files from strangers:** the limit keeps a line without an end from taking all the memory. A value
-  with more than 512 levels is refused, whatever the limit.
+- **Files from strangers:** the limit keeps a line without an end from taking all the memory. A
+  value with more than 512 levels is refused, whatever the limit.
 
 ### Example: add a value to a file
 
@@ -187,7 +192,8 @@ It adds this line, and makes the file when there is none:
 - **After a write that failed,** the stream takes no value any more. The file can end with a part of
   the line, with the whole value and no LF, or even before values of earlier calls, because the
   stream has a buffer. Close it, and open the file with `file_extend()` again: what is there stays
-  on a line of its own. The reader refuses a part of a value, but a part of a number is a number too.
+  on a line of its own. The reader refuses a part of a value, but a part of a number is a number
+  too.
 - **Large numbers:** libjson keeps a number as a `double`. Whole numbers up to 2^53
   (9007199254740992) are exact, and a longer one can become its neighbour. So write an id of that
   length as a string.
@@ -213,6 +219,32 @@ Each function is described in [`include/ndjson.h`](include/ndjson.h):
 | `ndjson_reader_line()` | tells which line the last value came from |
 | `ndjson_reader_error()` | says why the file was refused, and on which line |
 | `ndjson_write_record()` | writes one value, and ends its line |
+
+## From version 1 to version 2
+
+The values are those of libjson 5, whose README says
+[what your program changes for them](https://github.com/adrian-tech-enthusiast/libjson#from-version-4-to-version-5).
+The functions of this library keep their names and their arguments, so the compiler finds nothing
+here. But these calls answer otherwise:
+
+| Call | Version 1 | Version 2 |
+|---|---|---|
+| `ndjson_write_record()` after a write on the stream that failed | put the value right behind the half line, and returned 0 | returns 1 and writes nothing, with `EIO` in `errno` |
+| `ndjson_read_record()` on a stream on which a write has failed | gave the values | refuses the file |
+| `ndjson_write_record()` without a stream, and `ndjson_reader_create()` that gives NULL | didn't set `errno` | set it to the reason |
+
+- **After a write that failed,** close the stream, and open the file with `file_extend()` to go on.
+  A program that repairs the end of the file itself calls `clearerr()` before it writes on.
+- **A file that you add to with `fopen(path, "a")`** can end without a line break. `file_extend()`
+  takes its place, as in the example above.
+
+Three reasons have other words, for a program that compares them:
+
+| Version 1 | Version 2 |
+|---|---|
+| `line 1: the file can't be read` | `line 1: the file can't be read: Is a directory`, with the reason of the system |
+| `line 2: it holds a zero byte` | `line 2, column 6: JSON has no zero byte` |
+| `line 2, column 1: a value is expected here`, for a byte-order mark behind the first line | `line 2, column 1: a byte order mark stands before the JSON text` |
 
 ## Contributing
 
