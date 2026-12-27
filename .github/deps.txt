@@ -1,7 +1,7 @@
 # The libraries this one needs, in dependency order: name, tag, and public or private.
-liballocator v2.3.0 public
-libstr v5.1.0 public
-libfile v3.1.1 public
-libjson v5.0.0 public
+liballocator v3.0.0 public
+libstr v5.1.1 public
+libfile v3.1.2 public
+libjson v5.0.1 public
 libprng v3.0.0 public tests
-libtest v2.1.0 public tests
+libtest v3.0.0 public tests

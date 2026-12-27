@@ -355,7 +355,7 @@ static enum ndjson_status read_value(struct ndjson_reader *reader, struct json *
 }
 
 /** {@inheritdoc} */
-struct ndjson_reader *ndjson_reader_create(FILE *stream, size_t max_line_size) {
+struct ndjson_reader* ndjson_reader_create(FILE *stream, size_t max_line_size) {
   if (stream == NULL || max_line_size == 0) {
     errno = EINVAL;
     return NULL;
@@ -407,7 +407,7 @@ size_t ndjson_reader_line(const struct ndjson_reader *reader) {
 }
 
 /** {@inheritdoc} */
-const char *ndjson_reader_error(const struct ndjson_reader *reader) {
+const char* ndjson_reader_error(const struct ndjson_reader *reader) {
   if (reader == NULL) {
     return "there is no reader";
   }

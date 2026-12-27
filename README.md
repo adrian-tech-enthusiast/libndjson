@@ -45,10 +45,10 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [2.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v2.3.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [5.0.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v5.0.0) or later | builds the values, reads them from a text and writes them as one |
-| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [3.1.1](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v3.1.1) or later | reads the lines, and opens a file to add to it |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.1.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.1.0) or later | libjson and libfile need it |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.0.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [5.0.1](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v5.0.1) or later | builds the values, reads them from a text and writes them as one |
+| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [3.1.2](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v3.1.2) or later | reads the lines, and opens a file to add to it |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.1.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.1.1) or later | libjson and libfile need it |
 
 ## Installation
 
@@ -153,7 +153,7 @@ Error: line 3: it is empty.
 #include <ndjson.h>
 
 // Make the value {"name":"Quito","height":2850}. It is NULL when there is no memory left.
-static struct json *make_city(void) {
+static struct json* make_city(void) {
   struct json *city = json_object();
   int failure_count = json_object_add(city, "name", json_string("Quito"));
   failure_count += json_object_add(city, "height", json_number(2850));
