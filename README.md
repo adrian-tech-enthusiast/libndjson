@@ -227,10 +227,27 @@ Each function is described in [`include/ndjson.h`](include/ndjson.h):
 | `ndjson_reader_error()` | says why the file was refused, and on which line |
 | `ndjson_write_record()` | writes one value, and ends its line |
 
+## How it is built
+
+Each file of `src/` is one part, and each one calls only those above it:
+
+| File | What it does |
+|---|---|
+| `reader_line.c` | takes off what a line has besides its text: the byte-order mark and the line break |
+| `reader_refusal.c` | keeps why a line is refused, in words and with its number |
+| `reader.c` | reads one value after the other |
+| `write_record.c` | writes a value on a line of its own |
+
+So `ndjson_read_record()` in `reader.c` takes the next line of the file from libfile.
+`reader_line.c` takes the byte-order mark and the line break off, and what is left goes to libjson,
+which gives the value. When the line can't be read, is too long, is empty, has a zero byte or is no
+JSON, `reader_refusal.c` writes why, and the reading ends. `ndjson_write_record()` lets libjson
+write the whole text first, and then writes it as one line.
+
 ## From version 1 to version 2
 
-The values are those of libjson 5, whose README says
-[what your program changes for them](https://github.com/adrian-tech-enthusiast/libjson#from-version-4-to-version-5).
+The values are those of libjson 5. The section "From version 4 to version 5" of [its
+README](https://github.com/adrian-tech-enthusiast/libjson) says what your program changes for them.
 The functions of this library keep their names and their arguments, so the compiler finds nothing
 here. But these calls answer otherwise:
 
