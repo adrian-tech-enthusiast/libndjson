@@ -36,6 +36,17 @@ _Static_assert(SIZE_MAX <= UINT64_MAX, "libndjson needs a size_t of at most 64 b
 #define LONG_LINE_REASON_SIZE 48
 
 /**
+ * What stands before the system's reason why a file can't be read.
+ */
+#define UNREADABLE "the file can't be read: "
+
+/**
+ * The room for the system's reason. With UNREADABLE before it, it fits into the reason of a
+ * line.
+ */
+#define SYSTEM_REASON_SIZE (JSON_REASON_SIZE - sizeof(UNREADABLE))
+
+/**
  * A line in the memory, or what is left of it.
  */
 struct text_line {
@@ -88,24 +99,61 @@ static enum ndjson_status refuse_long_line(struct ndjson_reader *reader) {
 }
 
 /**
+ * Keep the reason that the last line has a zero byte, in the words that libjson has for a file.
+ *
+ * @param struct ndjson_reader *reader
+ *   The reader.
+ * @param size_t position
+ *   Where the zero byte stands in the line, from 0. A byte-order mark isn't counted.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_FAILURE.
+ */
+static enum ndjson_status refuse_zero_byte(struct ndjson_reader *reader, size_t position) {
+  // Two numbers of 20 digits and the words take less than half of the room.
+  (void)snprintf(reader->error, sizeof(reader->error), "line %zu, column %zu: JSON has no zero byte", reader->line_number, position + 1);
+  return NDJSON_FAILURE;
+}
+
+/**
+ * Keep the reason that the system gave for a file that can't be read.
+ *
+ * @param struct ndjson_reader *reader
+ *   The reader.
+ * @param int error_number
+ *   The errno of the read that failed.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_FAILURE.
+ */
+static enum ndjson_status refuse_unread_file(struct ndjson_reader *reader, int error_number) {
+  char system_reason[SYSTEM_REASON_SIZE];
+  errno = error_number;
+  (void)file_error_text(NULL, system_reason, sizeof(system_reason)); // A reason that is cut off still helps.
+  char reason[JSON_REASON_SIZE];
+  (void)snprintf(reason, sizeof(reason), UNREADABLE "%s", system_reason);
+  return refuse_line(reader, reason);
+}
+
+/**
  * Keep the reason why the next line can't be read.
  *
  * @param struct ndjson_reader *reader
  *   The reader.
- * @param int reason
+ * @param int error_number
  *   Why file_read_line() failed: the errno after it.
  *
  * @return enum ndjson_status
  *   NDJSON_FAILURE.
  */
-static enum ndjson_status refuse_unread_line(struct ndjson_reader *reader, int reason) {
-  if (reason == EMSGSIZE) {
+static enum ndjson_status refuse_unread_line(struct ndjson_reader *reader, int error_number) {
+  if (error_number == EMSGSIZE) {
     return refuse_long_line(reader);
   }
-  if (reason == ENOMEM) {
+  if (error_number == ENOMEM) {
     return refuse_line(reader, "there is no memory left for the line");
   }
-  return refuse_line(reader, "the file can't be read");
+  return refuse_unread_file(reader, error_number);
 }
 
 /**
@@ -204,8 +252,9 @@ static enum ndjson_status decode_line(struct ndjson_reader *reader, struct text_
     return refuse_line(reader, "it is empty");
   }
   // The decoder would stop at a zero byte, and never see the rest.
-  if (memchr(line->bytes, '\0', line->length) != NULL) {
-    return refuse_line(reader, "it holds a zero byte");
+  const char *zero_byte = memchr(line->bytes, '\0', line->length);
+  if (zero_byte != NULL) {
+    return refuse_zero_byte(reader, (size_t)(zero_byte - line->bytes));
   }
   return decode_text(reader, line->bytes, value_out);
 }
@@ -243,14 +292,14 @@ static enum ndjson_status read_value(struct ndjson_reader *reader, struct json *
   char *bytes = NULL;
   size_t length = 0;
   enum file_line_status line_status = file_read_line(reader->stream, most_bytes, &bytes, &length);
-  int reason = errno;
+  int error_number = errno;
   if (line_status == FILE_END) {
     return NDJSON_END;
   }
 
   reader->line_number++;
   if (line_status == FILE_FAILURE) {
-    return refuse_unread_line(reader, reason);
+    return refuse_unread_line(reader, error_number);
   }
   struct text_line line = {bytes, length};
   enum ndjson_status status = decode_line(reader, &line, value_out);
@@ -261,11 +310,14 @@ static enum ndjson_status read_value(struct ndjson_reader *reader, struct json *
 /** {@inheritdoc} */
 struct ndjson_reader *ndjson_reader_create(FILE *stream, size_t max_line_size) {
   if (stream == NULL || max_line_size == 0) {
+    errno = EINVAL;
     return NULL;
   }
 
   struct ndjson_reader *reader = allocator_allocate(1, sizeof(*reader));
   if (reader == NULL) {
+    // An allocator of the program's own may leave errno alone.
+    errno = ENOMEM;
     return NULL;
   }
   reader->stream = stream;

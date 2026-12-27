@@ -1,3 +1,7 @@
+/**
+ * @file allocation_unit_tests.h
+ * @brief Tests the library without memory.
+ */
 #ifndef ALLOCATION_UNIT_TESTS_H
 #define ALLOCATION_UNIT_TESTS_H
 

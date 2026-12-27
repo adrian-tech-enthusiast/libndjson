@@ -1,3 +1,7 @@
+/**
+ * @file reader_unit_tests.h
+ * @brief Tests the reader.
+ */
 #ifndef READER_UNIT_TESTS_H
 #define READER_UNIT_TESTS_H
 

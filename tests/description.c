@@ -1,3 +1,8 @@
+/**
+ * @file description.c
+ * @brief Describes the values that a reader gives.
+ */
+
 #include <stdio.h>
 #include <string.h>
 #include <allocator.h>
@@ -30,7 +35,7 @@ enum ndjson_status describe_all(struct ndjson_reader *reader, size_t max_count, 
   description->length = 0;
   struct json *value = NULL;
   enum ndjson_status status = ndjson_read_record(reader, &value);
-  for (size_t i = 0; (i < max_count) && (status == NDJSON_RECORD); i++) {
+  for (size_t i = 0; i < max_count && status == NDJSON_RECORD; i++) {
     char line[32];
     const char *separator = (i > 0) ? " " : "";
     size_t line_number = ndjson_reader_line(reader);
