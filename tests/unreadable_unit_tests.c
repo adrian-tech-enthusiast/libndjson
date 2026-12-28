@@ -72,9 +72,9 @@ struct lost_file {
  */
 static int check_refusal(struct ndjson_reader *reader, const struct lost_file *test) {
   struct answers expected = {.last_status = NDJSON_FAILURE, .last_line = test->line};
-  (void)snprintf(expected.values, sizeof(expected.values), "%s", test->values);  // The room is enough for each test.
+  (void)snprintf(expected.values, sizeof(expected.values), "%s", test->values); // The room is enough for each test.
   const char *system_reason = strerror(test->error_number);
-  (void)snprintf(expected.reason, sizeof(expected.reason), "line %zu: the file can't be read: %s", test->line, system_reason);  // It fits.
+  (void)snprintf(expected.reason, sizeof(expected.reason), "line %zu: the file can't be read: %s", test->line, system_reason); // It fits.
   struct answers actual;
   answers_read(reader, &actual);
   int wrong_count = answers_compare(&actual, &expected);
@@ -100,6 +100,7 @@ static int check_lost_file(void) {
   enum ndjson_status first_status = ndjson_read_record(reader, &value);
   json_destroy(value);
   int failure_count = unit_test_report("ndjson_read_record()", first_status == NDJSON_RECORD, "the line before the file is lost");
+
   // From here on the file can only be written, so each read fails.
   FILE *lost_stream = freopen(NULL, "a", stream);
   if (lost_stream == NULL) {
@@ -142,7 +143,7 @@ static int check_folder(void) {
   FILE *stream = fopen(".", "rb");
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
   int failure_count = check_refusal(reader, &folder);
-  (void)file_close(stream);  // It fails, because the read has failed.
+  (void)file_close(stream); // It fails, because the read has failed.
   return failure_count;
 }
 
@@ -155,13 +156,14 @@ static int check_folder(void) {
 static int check_failed_write(void) {
   static const struct lost_file written_file = {.name = "a stream on which a write has failed", .values = "", .line = 1, .error_number = EIO};
   int write_status = unit_test_write_file(FILE_NAME, "1\n", 2);
+
   // It can only be read, so the write fails.
   FILE *stream = fopen(FILE_NAME, "rb");
   int is_ready = write_status == 0 && stream != NULL && fputc('x', stream) == EOF;
   int failure_count = unit_test_report("fputc()", is_ready, "a write fails on a file that can only be read");
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
   failure_count += check_refusal(reader, &written_file);
-  (void)file_close(stream);  // It fails, because the write has failed.
+  (void)file_close(stream); // It fails, because the write has failed.
   int remove_status = remove(FILE_NAME);
   return failure_count + unit_test_report("remove()", remove_status == 0, "the file is still there");
 }

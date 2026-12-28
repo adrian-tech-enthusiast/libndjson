@@ -5,6 +5,7 @@
  */
 
 #include <errno.h>
+#include <stdio.h>
 #include <string.h>
 #include <allocator.h>
 #include <filehelper.h>
@@ -67,6 +68,7 @@ static enum ndjson_status decode_line(struct ndjson_reader *reader, struct text_
     // Section 3.2 would allow to skip it. But an empty line can be a lost value.
     return ndjson_internal_refuse_line(reader, "it is empty");
   }
+
   // The decoder would stop at a zero byte, and never see the rest.
   const char *zero_byte = memchr(line->bytes, '\0', line->length);
   if (zero_byte != NULL) {
@@ -135,6 +137,7 @@ enum ndjson_status ndjson_read_record(struct ndjson_reader *reader, struct json 
   if (reader == NULL) {
     return NDJSON_FAILURE;
   }
+
   // The end and a refusal stay.
   if (reader->status != NDJSON_RECORD) {
     return reader->status;

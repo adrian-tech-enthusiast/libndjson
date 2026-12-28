@@ -2,6 +2,7 @@
  * @file write_record_unit_tests.h
  * @brief Tests ndjson_write_record().
  */
+
 #ifndef WRITE_RECORD_UNIT_TESTS_H
 #define WRITE_RECORD_UNIT_TESTS_H
 

@@ -113,6 +113,7 @@ static enum allocator_job_result read_long_string(struct ndjson_reader *reader) 
     json_destroy(value);
     return (is_right != 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
   }
+
   // A later call says the same. The first reason is this library's, and the second is libjson's.
   enum ndjson_status later_status = ndjson_read_record(reader, &value);
   const char *reason = ndjson_reader_error(reader);
@@ -158,6 +159,7 @@ static enum allocator_job_result decode_long_line(void *context) {
   (void)context;
   char line[LINE_SIZE];
   write_long_line(line);
+
   // The reader leaves the LF out.
   line[LETTER_COUNT + 2] = '\0';
   struct json *value = json_decode(line);

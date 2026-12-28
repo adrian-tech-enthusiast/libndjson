@@ -138,9 +138,9 @@ static int check_line(const struct value_case *value_case) {
   struct json *value = json_decode(value_case->json);
   FILE *stream = unit_test_open_text("", 0);
   size_t expected_length = strlen(value_case->expected);
-  int wrong_count = ndjson_write_record(stream, value) != 0;
+  int wrong_count = (ndjson_write_record(stream, value) != 0);
   wrong_count += !unit_test_stream_holds(stream, value_case->expected, expected_length);
-  wrong_count += file_close(stream) != 0;
+  wrong_count += (file_close(stream) != 0);
   json_destroy(value);
   return unit_test_report(SUBJECT, wrong_count == 0, value_case->name);
 }
@@ -156,11 +156,11 @@ static int check_values_in_a_row(void) {
   struct json *first = json_decode("{\"id\":1}");
   struct json *second = json_decode("[2]");
   FILE *stream = unit_test_open_text("", 0);
-  int wrong_count = ndjson_write_record(stream, first) != 0;
-  wrong_count += ndjson_write_record(stream, second) != 0;
-  wrong_count += ndjson_write_record(stream, first) != 0;
+  int wrong_count = (ndjson_write_record(stream, first) != 0);
+  wrong_count += (ndjson_write_record(stream, second) != 0);
+  wrong_count += (ndjson_write_record(stream, first) != 0);
   wrong_count += !unit_test_stream_holds(stream, expected, sizeof(expected) - 1);
-  wrong_count += file_close(stream) != 0;
+  wrong_count += (file_close(stream) != 0);
   json_destroy(first);
   json_destroy(second);
   return unit_test_report(SUBJECT, wrong_count == 0, "three values in a row");
@@ -198,6 +198,7 @@ static struct json* make_levels(int level_count) {
   struct json *outermost = json_array();
   for (int level = 1; level < level_count; level++) {
     struct json *array = json_array();
+
     // An array that can't be added is freed by the call.
     if (json_array_add(array, outermost) != 0) {
       json_destroy(array);
@@ -225,9 +226,9 @@ static int check_refusals(void) {
   struct json *too_deep = make_levels(JSON_MAX_DEPTH + 1);
   has_refused = too_deep != NULL && is_refused(stream, too_deep, EINVAL);
   failures += unit_test_report(SUBJECT, has_refused, "a value with a level too many");
-  int wrong_count = ndjson_write_record(stream, value) != 0;
+  int wrong_count = (ndjson_write_record(stream, value) != 0);
   wrong_count += !unit_test_stream_holds(stream, next_line, sizeof(next_line) - 1);
-  wrong_count += file_close(stream) != 0;
+  wrong_count += (file_close(stream) != 0);
   json_destroy(value);
   json_destroy(too_deep);
   return failures + unit_test_report(SUBJECT, wrong_count == 0, "the stream is empty after a refusal, and takes the next value");
@@ -242,15 +243,15 @@ static int check_refusals(void) {
 static int check_deepest_value(void) {
   struct json *deepest = make_levels(JSON_MAX_DEPTH);
   FILE *stream = unit_test_open_text("", 0);
-  int wrong_count = ndjson_write_record(stream, deepest) != 0;
+  int wrong_count = (ndjson_write_record(stream, deepest) != 0);
   json_destroy(deepest);
   wrong_count += stream == NULL || fseek(stream, 0, SEEK_SET) != 0;
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
   struct json *value = NULL;
-  wrong_count += ndjson_read_record(reader, &value) != NDJSON_RECORD;
+  wrong_count += (ndjson_read_record(reader, &value) != NDJSON_RECORD);
   json_destroy(value);
   ndjson_reader_destroy(reader);
-  wrong_count += file_close(stream) != 0;
+  wrong_count += (file_close(stream) != 0);
   return unit_test_report(SUBJECT, wrong_count == 0, "a value with the most levels is written, and read again");
 }
 
@@ -269,9 +270,10 @@ static int write_to_full_disk(const struct json *value, size_t room) {
   char buffer[DISK_BUFFER_SIZE];
   FILE *stream = unit_test_open_nearly_full_disk(buffer, sizeof(buffer), room);
   int wrong_count = !is_refused(stream, value, ENOSPC);
+
   // The stream has room again now. But a part of the first value may be in the file.
   wrong_count += !is_refused(stream, value, EIO);
-  wrong_count += file_close(stream) != 1;
+  wrong_count += (file_close(stream) != 1);
   if (wrong_count != 0) {
     printf("  With room for %zu bytes, %d things are wrong.\n", room, wrong_count);
   }
@@ -288,7 +290,7 @@ static int check_full_disk(void) {
   static const char json[] = "{\"id\":7}";
   size_t line_length = strlen(json) + 1; // The LF is the last byte.
   struct json *value = json_decode(json);
-  int wrong_count = value == NULL;
+  int wrong_count = (value == NULL);
   for (size_t room = 0; room < line_length; room++) {
     wrong_count += write_to_full_disk(value, room);
   }
@@ -296,8 +298,8 @@ static int check_full_disk(void) {
 
   char buffer[DISK_BUFFER_SIZE];
   FILE *stream = unit_test_open_nearly_full_disk(buffer, sizeof(buffer), line_length);
-  wrong_count = ndjson_write_record(stream, value) != 0;
-  wrong_count += file_close(stream) != 1;
+  wrong_count = (ndjson_write_record(stream, value) != 0);
+  wrong_count += (file_close(stream) != 1);
   json_destroy(value);
   return failures + unit_test_report(SUBJECT, wrong_count == 0, "with room for the line in the buffer, only the close can tell");
 }
@@ -313,14 +315,15 @@ static int check_failed_read(void) {
   if (stream == NULL) {
     return unit_test_report("fopen()", 0, "the file whose read fails");
   }
+
   // With "a", it can only be written, so the read fails.
   FILE *written_stream = freopen(FILE_NAME, "ab", stream);
   struct json *value = json_null();
   int wrong_count = written_stream == NULL || fgetc(written_stream) != EOF;
   wrong_count += !is_refused(written_stream, value, EIO);
-  wrong_count += file_close(written_stream) != 1;
+  wrong_count += (file_close(written_stream) != 1);
   wrong_count += !unit_test_file_holds(FILE_NAME, "", 0);
-  wrong_count += remove(FILE_NAME) != 0;
+  wrong_count += (remove(FILE_NAME) != 0);
   json_destroy(value);
   return unit_test_report(SUBJECT, wrong_count == 0, "a stream on which a read has failed takes no value");
 }
@@ -340,8 +343,8 @@ static int add_value(const struct added_case *test) {
   struct json *value = json_number(34);
   int wrong_count = unit_test_write_file(FILE_NAME, test->earlier_text, earlier_length);
   FILE *stream = file_extend(FILE_NAME);
-  wrong_count += ndjson_write_record(stream, value) != 0;
-  wrong_count += file_close(stream) != 0;
+  wrong_count += (ndjson_write_record(stream, value) != 0);
+  wrong_count += (file_close(stream) != 0);
   json_destroy(value);
   wrong_count += !unit_test_file_holds(FILE_NAME, test->expected, expected_length);
   return wrong_count;
@@ -364,8 +367,8 @@ static int check_added_value(const struct added_case *test) {
   answers_read(reader, &actual);
   wrong_count += answers_compare(&actual, &test->answers);
   ndjson_reader_destroy(reader);
-  wrong_count += file_close(stream) != 0;
-  wrong_count += remove(FILE_NAME) != 0;
+  wrong_count += (file_close(stream) != 0);
+  wrong_count += (remove(FILE_NAME) != 0);
   return unit_test_report(SUBJECT, wrong_count == 0, test->name);
 }
 

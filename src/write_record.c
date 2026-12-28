@@ -4,6 +4,7 @@
  */
 
 #include <errno.h>
+#include <stdio.h>
 #include <allocator.h>
 #include "../include/ndjson.h"
 
@@ -34,6 +35,7 @@ int ndjson_write_record(FILE *stream, const struct json *value) {
     errno = EINVAL;
     return 1;
   }
+
   // After a write that failed, the stream can end with a part of a line, and this value would
   // be glued to it.
   if (ferror(stream) != 0) {

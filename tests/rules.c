@@ -76,7 +76,7 @@ static size_t take_line(const struct ndjson_text *text, size_t start, struct lin
  */
 static int refuse_line(const struct line *line, size_t max_line_size, char *reason) {
   if (line->length > max_line_size) {
-    (void)snprintf(reason, JSON_ERROR_TEXT_SIZE, "line %zu: it is longer than %zu bytes", line->number, max_line_size);  // Every reason fits, here and below.
+    (void)snprintf(reason, JSON_ERROR_TEXT_SIZE, "line %zu: it is longer than %zu bytes", line->number, max_line_size); // Every reason fits, here and below.
     return 1;
   }
   if (line->length == 0) {
@@ -108,7 +108,7 @@ static void answer_line(const struct line *line, size_t max_line_size, struct an
   struct json_error error;
   struct json *value = json_decode_with_error(line->bytes, &error);
   if (value == NULL) {
-    (void)snprintf(answers->reason, sizeof(answers->reason), "line %zu, column %zu: %s", line->number, error.column, error.reason);  // It fits.
+    (void)snprintf(answers->reason, sizeof(answers->reason), "line %zu, column %zu: %s", line->number, error.column, error.reason); // It fits.
     return;
   }
   answers_add_value(answers, line->number, value);

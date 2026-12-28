@@ -3,6 +3,7 @@
  * @brief What a reader answers from its first value to its last answer, in a form that a test
  *   can compare.
  */
+
 #ifndef ANSWERS_H
 #define ANSWERS_H
 

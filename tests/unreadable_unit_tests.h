@@ -2,6 +2,7 @@
  * @file unreadable_unit_tests.h
  * @brief The tests of files that can't be read.
  */
+
 #ifndef UNREADABLE_UNIT_TESTS_H
 #define UNREADABLE_UNIT_TESTS_H
 

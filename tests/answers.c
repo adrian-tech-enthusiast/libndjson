@@ -4,6 +4,7 @@
  */
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <allocator.h>
 #include "answers.h"
@@ -20,7 +21,7 @@ void answers_add_value(struct answers *answers, size_t line, const struct json *
   const char *separator = (length > 0) ? " " : "";
   char *text = json_encode(value);
   const char *shown_text = (text == NULL) ? "a value that can't be written" : text;
-  (void)snprintf(answers->values + length, sizeof(answers->values) - length, "%s%zu:%s", separator, line, shown_text);  // A test with too little room fails.
+  (void)snprintf(answers->values + length, sizeof(answers->values) - length, "%s%zu:%s", separator, line, shown_text); // A test with too little room fails.
   allocator_free(text);
 }
 
@@ -35,7 +36,7 @@ void answers_add_value(struct answers *answers, size_t line, const struct json *
 static void copy_last_words(const struct ndjson_reader *reader, struct answers *answers) {
   answers->last_line = ndjson_reader_line(reader);
   const char *reason = ndjson_reader_error(reader);
-  (void)snprintf(answers->reason, sizeof(answers->reason), "%s", reason);  // Every reason of the library fits.
+  (void)snprintf(answers->reason, sizeof(answers->reason), "%s", reason); // Every reason of the library fits.
 }
 
 /** {@inheritdoc} */
@@ -105,7 +106,7 @@ int answers_ask_again(struct ndjson_reader *reader, const struct answers *answer
   struct json *value = earlier_value;
   struct answers later = *answers;
   later.last_status = ndjson_read_record(reader, &value);
-  int is_cleared = value == NULL;
+  int is_cleared = (value == NULL);
   json_destroy(earlier_value);
   copy_last_words(reader, &later);
   int wrong_count = answers_compare(&later, answers);
