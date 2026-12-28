@@ -13,6 +13,10 @@
  * The byte-order mark, which may stand at the start of a text.
  */
 #define BYTE_ORDER_MARK "\xEF\xBB\xBF"
+
+/**
+ * The bytes of the mark, without the zero byte behind them.
+ */
 #define BYTE_ORDER_MARK_LENGTH 3
 
 /**

@@ -27,9 +27,13 @@
 #define SEED 20261222
 
 /**
- * The number of random values, and of random texts.
+ * The number of random values.
  */
 #define VALUE_COUNT 5000
+
+/**
+ * The number of random texts.
+ */
 #define TEXT_COUNT 100000
 
 /**

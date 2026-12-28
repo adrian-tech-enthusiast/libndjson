@@ -26,7 +26,7 @@
 /**
  * The random values that have no parts.
  */
-static const char *const scalars[] = {"null", "true", "false", "0", "7", "-12", "2850", "2.5", "-0.125", "\"\"", "{}", "[]"};
+static const char *const partless_values[] = {"null", "true", "false", "0", "7", "-12", "2850", "2.5", "-0.125", "\"\"", "{}", "[]"};
 
 /**
  * What the random strings are made of. The escapes are as libjson writes them.
@@ -97,7 +97,7 @@ static void append_string(struct random_value *value, struct prng *prng) {
 }
 
 /**
- * Add a random scalar or a random string, or open an array or an object.
+ * Add a random value without parts or a random string, or open an array or an object.
  *
  * @param struct random_value *value
  *   The value.
@@ -114,8 +114,8 @@ static void append_string(struct random_value *value, struct prng *prng) {
 static size_t append_next(struct random_value *value, struct prng *prng, struct open_container *containers, size_t open_count) {
   uint64_t type = prng_next_below(prng, 4);
   if (type == 0 || open_count == MOST_LEVELS) {
-    uint64_t kind = prng_next_below(prng, sizeof(scalars) / sizeof(scalars[0]));
-    append(value, scalars[kind]);
+    uint64_t kind = prng_next_below(prng, sizeof(partless_values) / sizeof(partless_values[0]));
+    append(value, partless_values[kind]);
     return open_count;
   }
   if (type == 1) {

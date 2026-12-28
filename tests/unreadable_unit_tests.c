@@ -127,23 +127,40 @@ static int check_lost_pipe(void) {
   }
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
   int failure_count = check_refusal(reader, &lost_pipe);
-  fclose(stream);
+  int close_status = file_close(stream);
   close(writing_end);
-  return failure_count;
+  return failure_count + unit_test_report("file_close()", close_status == 1, "tells that a read from a pipe has failed");
 }
 
 /**
  * Read a folder.
  *
+ * @param const char *name
+ *   What this shows, for the line of the check.
+ *
  * @return int
  *   The number of checks that failed.
  */
-static int check_folder(void) {
-  static const struct lost_file folder = {.name = "a folder", .values = "", .line = 1, .error_number = EISDIR};
+static int check_folder(const char *name) {
+  const struct lost_file folder = {.name = name, .values = "", .line = 1, .error_number = EISDIR};
   FILE *stream = fopen(".", "rb");
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
   int failure_count = check_refusal(reader, &folder);
   (void)file_close(stream); // It fails, because the read has failed.
+  return failure_count;
+}
+
+/**
+ * Read a folder in Spanish: the system gives its reason in the language of the program. On a
+ * machine without the messages of that language, the reason is the English one here too.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_other_language(void) {
+  int failure_count = unit_test_enter_language("es_ES.utf8", "0,5");
+  failure_count += check_folder("a folder in Spanish");
+  unit_test_leave_language();
   return failure_count;
 }
 
@@ -172,7 +189,8 @@ static int check_failed_write(void) {
 int run_unreadable_unit_tests(void) {
   int failure_count = check_lost_file();
   failure_count += check_lost_pipe();
-  failure_count += check_folder();
+  failure_count += check_folder("a folder");
+  failure_count += check_other_language();
   failure_count += check_failed_write();
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
