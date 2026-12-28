@@ -108,15 +108,18 @@ int main(void) {
   struct json *value = NULL;
   enum ndjson_status status = ndjson_read_record(reader, &value);
   while (status == NDJSON_RECORD) {
+    size_t line_number = ndjson_reader_line(reader);
     char *text = json_encode(value);
-    printf("Line %zu: %s\n", ndjson_reader_line(reader), (text == NULL) ? "?" : text);
+    printf("Line %zu: %s\n", line_number, (text == NULL) ? "?" : text);
     allocator_free(text);
+
     // Each value is the caller's.
     json_destroy(value);
     status = ndjson_read_record(reader, &value);
   }
   if (status == NDJSON_FAILURE) {
-    fprintf(stderr, "Error: %s.\n", ndjson_reader_error(reader));
+    const char *reason = ndjson_reader_error(reader);
+    fprintf(stderr, "Error: %s.\n", reason);
   }
   ndjson_reader_destroy(reader);
   return (status == NDJSON_END) ? EXIT_SUCCESS : EXIT_FAILURE;
@@ -125,7 +128,7 @@ int main(void) {
 
 Give it this file with `./my_program < cities.ndjson`:
 
-```
+```text
 {"name": "Quito", "height": 2850}
 {"name": "Lima", "height": 154}
 
@@ -134,7 +137,7 @@ Give it this file with `./my_program < cities.ndjson`:
 
 It prints the values before the mistake, and then the reason:
 
-```
+```text
 Line 1: {"name":"Quito","height":2850}
 Line 2: {"name":"Lima","height":154}
 Error: line 3: it is empty.
@@ -162,8 +165,10 @@ Error: line 3: it is empty.
 // Make the value {"name":"Quito","height":2850}. It is NULL when there is no memory left.
 static struct json* make_city(void) {
   struct json *city = json_object();
-  int failure_count = json_object_add(city, "name", json_string("Quito"));
-  failure_count += json_object_add(city, "height", json_number(2850));
+  struct json *name = json_string("Quito");
+  struct json *height = json_number(2850);
+  int failure_count = json_object_add(city, "name", name);
+  failure_count += json_object_add(city, "height", height);
   if (failure_count > 0) {
     json_destroy(city);
     return NULL;
@@ -177,14 +182,17 @@ int main(void) {
     fprintf(stderr, "Error: there is no memory left.\n");
     return EXIT_FAILURE;
   }
+
   // A last line without a line break gets one first, so that the value isn't glued to it.
   FILE *file = file_extend("cities.ndjson");
   int is_added = file != NULL && ndjson_write_record(file, city) == 0;
   if (is_added == 0) {
     perror("cities.ndjson");
   }
+
   // The value is the caller's.
   json_destroy(city);
+
   // On a full disk, the error may show only here.
   if (file_close(file) != 0 && is_added != 0) {
     perror("cities.ndjson");
@@ -196,7 +204,7 @@ int main(void) {
 
 It adds this line, and makes the file when there is none:
 
-```
+```text
 {"name":"Quito","height":2850}
 ```
 
