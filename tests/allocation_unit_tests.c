@@ -29,7 +29,7 @@
 /**
  * The room for what is said about one job.
  */
-#define NAME_SIZE 128
+#define NAME_SIZE (ALLOCATOR_COUNTER_TEXT_SIZE + 40)
 
 /**
  * A job that asks for memory.
@@ -238,34 +238,30 @@ static size_t count_requests(allocator_job_function run) {
 }
 
 /**
- * Do a job again and again, and let one of its requests and all later ones fail.
+ * Report whether a job has told each time that its memory was missing.
  *
  * @param const struct memory_job *job
  *   The job.
+ * @param const struct allocator_counter_report *report
+ *   What the counter has seen.
  * @param size_t request_count
- *   How often it asks for memory.
+ *   How often the job has to ask for memory.
+ * @param const char *way
+ *   How the requests failed, for the line of the check.
  *
  * @return int
  *   The number of checks that failed: 0 or 1.
  */
-static int check_no_memory_from(const struct memory_job *job, size_t request_count) {
-  struct allocator_counter *counter = allocator_counter_of_program();
-  size_t earlier_block_count = allocator_counter_blocks(counter);
-  int wrong_count = 0;
-  for (size_t request = 1; request <= request_count; request++) {
-    allocator_counter_fail_from(counter, request);
-    enum allocator_job_result result = job->run(NULL);
-    allocator_counter_fail_none(counter);
-    size_t block_count = allocator_counter_blocks(counter);
-    wrong_count += (result != ALLOCATOR_JOB_FAILED || block_count != earlier_block_count) ? 1 : 0;
-  }
+static int report_failures(const struct memory_job *job, const struct allocator_counter_report *report, size_t request_count, const char *way) {
+  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
+  int is_right = allocator_counter_describe(report, request_count, text, sizeof(text));
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "each of the %zu requests fails with all after it (%d wrong)", request_count, wrong_count);  // The room is enough for each number.
-  return unit_test_report(job->subject, wrong_count == 0, name);
+  (void)snprintf(name, sizeof(name), "%s, each one %s", text, way);  // The room is enough for both.
+  return unit_test_report(job->subject, is_right, name);
 }
 
 /**
- * Do a job with enough memory, and with too little in both ways.
+ * Do a job with too little memory in both ways. The last round of each has enough.
  *
  * @param const struct memory_job *job
  *   The job.
@@ -275,19 +271,13 @@ static int check_no_memory_from(const struct memory_job *job, size_t request_cou
  */
 static int check_job(const struct memory_job *job) {
   size_t json_count = count_requests(job->run_json);
-  size_t request_count = count_requests(job->run);
-  char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "asks for memory %zu times itself, and libjson %zu times", job->own_request_count, json_count);  // The room is enough for each number, here and below.
-  int is_count_right = request_count == job->own_request_count + json_count;
-  int failure_count = unit_test_report(job->subject, is_count_right, name);
-  if (is_count_right == 0) {
-    return failure_count;
-  }
+  printf("%s asks for memory %zu times itself, and libjson %zu times.\n", job->subject, job->own_request_count, json_count);
+  size_t request_count = job->own_request_count + json_count;
   struct allocator_counter *counter = allocator_counter_of_program();
   struct allocator_counter_report report = allocator_counter_fail_each(counter, job->run, NULL, request_count + 1);
-  (void)snprintf(name, sizeof(name), "each of the %zu requests fails alone (%zu wrong, the first is %zu)", request_count, report.wrong_count, report.first_wrong);
-  failure_count += unit_test_report(job->subject, report.wrong_count == 0 && report.failed_count == request_count, name);
-  return failure_count + check_no_memory_from(job, request_count);
+  int failure_count = report_failures(job, &report, request_count, "alone");
+  report = allocator_counter_fail_from_each(counter, job->run, NULL, request_count + 1);
+  return failure_count + report_failures(job, &report, request_count, "with all after it");
 }
 
 /**
