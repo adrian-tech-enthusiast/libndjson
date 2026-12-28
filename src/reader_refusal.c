@@ -51,13 +51,6 @@ enum ndjson_status ndjson_internal_refuse_long_line(struct ndjson_reader *reader
 }
 
 /** {@inheritdoc} */
-enum ndjson_status ndjson_internal_refuse_zero_byte(struct ndjson_reader *reader, size_t position) {
-  // Two numbers of 20 digits and the words take less than half of the room.
-  (void)snprintf(reader->error, sizeof(reader->error), "line %zu, column %zu: JSON has no zero byte", reader->line_number, position + 1);
-  return NDJSON_FAILURE;
-}
-
-/** {@inheritdoc} */
 enum ndjson_status ndjson_internal_refuse_json(struct ndjson_reader *reader, const struct json_error *error) {
   if (error->line == 0) {
     // The text isn't wrong: the memory is missing.
@@ -71,6 +64,12 @@ enum ndjson_status ndjson_internal_refuse_json(struct ndjson_reader *reader, con
   // The room is enough for every error.
   (void)json_error_text(&placed_error, reader->error, sizeof(reader->error));
   return NDJSON_FAILURE;
+}
+
+/** {@inheritdoc} */
+enum ndjson_status ndjson_internal_refuse_zero_byte(struct ndjson_reader *reader, size_t position) {
+  const struct json_error error = {.line = 1, .column = position + 1, .reason = "JSON has no zero byte"};
+  return ndjson_internal_refuse_json(reader, &error);
 }
 
 /**

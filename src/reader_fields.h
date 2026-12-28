@@ -43,7 +43,8 @@ struct ndjson_reader {
   size_t line_number;
 
   /**
-   * The last answer. NDJSON_END and NDJSON_FAILURE stay.
+   * Whether the reader goes on: NDJSON_RECORD as long as it does, also before its first
+   * answer. NDJSON_END and NDJSON_FAILURE are its last answer, and stay.
    *
    * @var enum ndjson_status status.
    */

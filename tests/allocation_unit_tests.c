@@ -54,7 +54,14 @@ struct memory_job {
   allocator_job_function run_json;
 
   /**
-   * How often the job asks for memory, without libjson.
+   * Does only what libfile does in the job; NULL when that is nothing.
+   *
+   * @var allocator_job_function run_file.
+   */
+  allocator_job_function run_file;
+
+  /**
+   * How often the job asks for memory, without the other libraries.
    *
    * @var size_t own_request_count.
    */
@@ -142,8 +149,44 @@ static enum allocator_job_result read_long_line(void *context) {
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
   enum allocator_job_result result = (reader == NULL) ? ALLOCATOR_JOB_FAILED : read_long_string(reader);
   ndjson_reader_destroy(reader);
-  fclose(stream);
-  return result;
+  int close_status = file_close(stream);
+  return (close_status == 0) ? result : ALLOCATOR_JOB_WRONG;
+}
+
+/**
+ * Read the line with the long string with libfile alone.
+ *
+ * @param size_t max_length
+ *   The most bytes that it may have.
+ *
+ * @return enum file_line_status
+ *   What libfile finds.
+ */
+static enum file_line_status read_line_alone(size_t max_length) {
+  char line[LINE_SIZE];
+  write_long_line(line);
+  FILE *stream = unit_test_open_text(line, LINE_SIZE - 1);
+  char *bytes = NULL;
+  size_t length = 0;
+  enum file_line_status status = file_read_line(stream, max_length, &bytes, &length);
+  allocator_free(bytes);
+  int close_status = file_close(stream);
+  return (close_status == 0) ? status : FILE_FAILURE;
+}
+
+/**
+ * Read the whole line with libfile, as the reader does it.
+ *
+ * @param void *context
+ *   Not used.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result read_whole_line(void *context) {
+  (void)context;
+  enum file_line_status status = read_line_alone(SIZE_MAX);
+  return (status == FILE_LINE) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_FAILED;
 }
 
 /**
@@ -244,18 +287,19 @@ static size_t count_requests(allocator_job_function run) {
  *   The number of checks that failed.
  */
 static int check_job(const struct memory_job *job) {
+  size_t file_count = count_requests(job->run_file);
   size_t json_count = count_requests(job->run_json);
-  printf("%s asks for memory %zu times itself, and libjson %zu times.\n", job->subject, job->own_request_count, json_count);
+  printf("Requests for memory by %s: %zu of its own, %zu of libfile, %zu of libjson.\n", job->subject, job->own_request_count, file_count, json_count);
   struct allocator_counter *counter = allocator_counter_of_program();
-  const struct allocator_counter_job counted_job = {.run = job->run, .request_count = job->own_request_count + json_count};
+  const struct allocator_counter_job counted_job = {.run = job->run, .request_count = job->own_request_count + file_count + json_count};
   char text[ALLOCATOR_COUNTER_TEXT_SIZE];
   int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
   return unit_test_report(job->subject, is_right, text);
 }
 
 /**
- * Check that a line far over the limit isn't kept: the reader and the line ask for memory once,
- * and the line never grows.
+ * Check that a line far over the limit isn't kept: besides the reader itself, it takes the memory
+ * that libfile needs to refuse it, and not that of the whole line.
  *
  * @return int
  *   The number of checks that failed.
@@ -265,7 +309,10 @@ static int check_refused_line(void) {
   write_long_line(line);
   FILE *stream = unit_test_open_text(line, LINE_SIZE - 1);
   const struct allocator_counter *counter = allocator_counter_of_program();
+  size_t first_count = allocator_counter_calls(counter);
+  enum file_line_status line_status = read_line_alone(LETTER_COUNT / 10);
   size_t earlier_count = allocator_counter_calls(counter);
+  size_t line_count = earlier_count - first_count;
   struct ndjson_reader *reader = ndjson_reader_create(stream, LETTER_COUNT / 10);
   struct json *value = NULL;
   enum ndjson_status status = ndjson_read_record(reader, &value);
@@ -273,17 +320,17 @@ static int check_refused_line(void) {
   json_destroy(value);
   ndjson_reader_destroy(reader);
   int close_status = file_close(stream);
-  int is_right = status == NDJSON_FAILURE && request_count == 2 && close_status == 0;
-  return unit_test_report("ndjson_read_record()", is_right, "a line over the limit isn't kept");
+  int is_refused = line_status == FILE_FAILURE && status == NDJSON_FAILURE && close_status == 0;
+  return unit_test_report("ndjson_read_record()", is_refused != 0 && request_count == 1 + line_count, "a line over the limit isn't kept");
 }
 
 /** {@inheritdoc} */
 int run_allocation_unit_tests(void) {
-  // A reader takes one block. The long line takes one too, which grows twice.
+  // A reader takes one block. The lines and the values are those of libfile and libjson.
   static const struct memory_job jobs[] = {
-    {.subject = "ndjson_reader_create()", .run = create_reader, .run_json = NULL, .own_request_count = 1},
-    {.subject = "ndjson_read_record() with a long line", .run = read_long_line, .run_json = decode_long_line, .own_request_count = 4},
-    {.subject = "ndjson_write_record()", .run = write_string, .run_json = encode_string, .own_request_count = 0},
+    {.subject = "ndjson_reader_create()", .run = create_reader, .run_json = NULL, .run_file = NULL, .own_request_count = 1},
+    {.subject = "ndjson_read_record() with a long line", .run = read_long_line, .run_json = decode_long_line, .run_file = read_whole_line, .own_request_count = 1},
+    {.subject = "ndjson_write_record()", .run = write_string, .run_json = encode_string, .run_file = NULL, .own_request_count = 0},
   };
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(jobs) / sizeof(jobs[0]); i++) {

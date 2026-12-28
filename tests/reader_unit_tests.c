@@ -27,6 +27,26 @@
 #define MOST_LETTERS 600
 
 /**
+ * The bytes of the longest line that a pipe holds for unit_test_open_pipe(), with its LF.
+ */
+#define LONG_LINE_SIZE 4096
+
+/**
+ * The bytes that a stream reads at once while it gives this line.
+ */
+#define SMALL_BUFFER_SIZE 100
+
+/**
+ * The bytes of the text that is read in another language.
+ */
+#define LANGUAGE_TEXT_SIZE 2000
+
+/**
+ * The most bytes that a line of this text may take.
+ */
+#define LANGUAGE_LIMIT 1000
+
+/**
  * Opens a stream that gives a text.
  *
  * @param const char *text
@@ -206,6 +226,7 @@ static int check_texts(void) {
   }
   for (size_t i = 0; i < sizeof(limit_cases) / sizeof(limit_cases[0]); i++) {
     failure_count += check_text("a file, and a limit", &limit_cases[i], unit_test_open_text);
+    failure_count += check_text("a pipe, and a limit", &limit_cases[i], unit_test_open_pipe);
   }
   return failure_count;
 }
@@ -285,8 +306,8 @@ static int check_position(void) {
   long position = ftell(stream);
   json_destroy(value);
   ndjson_reader_destroy(reader);
-  fclose(stream);
-  return failure_count + unit_test_report("ndjson_read_record()", status == NDJSON_RECORD && position == 3, "the file stands at the start of the next line");
+  int close_status = file_close(stream);
+  return failure_count + unit_test_report("ndjson_read_record()", status == NDJSON_RECORD && position == 3 && close_status == 0, "the file stands at the start of the next line");
 }
 
 /**
@@ -370,6 +391,58 @@ static int check_lengths(void) {
   return unit_test_report("ndjson_read_record()", is_right, "lines of every length, without their CR");
 }
 
+/**
+ * Read a line that is longer than the buffer of its stream, so that it comes in several reads. It
+ * has as many bytes as its limit allows.
+ *
+ * @param const char *subject
+ *   Where the line is read from.
+ * @param open_text_function open_text
+ *   Opens the stream to read from.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_long_line(const char *subject, open_text_function open_text) {
+  char line[LONG_LINE_SIZE];
+  memset(line, 'a', sizeof(line));
+  line[0] = '"';
+  line[LONG_LINE_SIZE - 2] = '"';
+  line[LONG_LINE_SIZE - 1] = '\n';
+  FILE *stream = open_text(line, sizeof(line));
+  char buffer[SMALL_BUFFER_SIZE];
+  int is_ready = stream != NULL && setvbuf(stream, buffer, _IOFBF, sizeof(buffer)) == 0;
+  struct ndjson_reader *reader = ndjson_reader_create(stream, LONG_LINE_SIZE - 1);
+  int is_right = is_next_string(reader, LONG_LINE_SIZE - 3);
+  ndjson_reader_destroy(reader);
+  int close_status = file_close(stream);
+  return unit_test_report(subject, is_ready != 0 && is_right != 0 && close_status == 0, "a line that comes in several reads");
+}
+
+/**
+ * Read in Spanish, which writes 2.5 as 2,5 and 1000 as 1.000. A file and a reason have neither.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_other_language(void) {
+  static const char first_line[] = "[2.5,-0.125]\n";
+  static const struct answers expected = {.values = "1:[2.5,-0.125]", .last_status = NDJSON_FAILURE, .last_line = 2, .reason = "line 2: it is longer than 1000 bytes"};
+  char text[LANGUAGE_TEXT_SIZE];
+  memset(text, '1', sizeof(text));
+  memcpy(text, first_line, sizeof(first_line) - 1);
+  int failure_count = unit_test_enter_language("es_ES.utf8", "0,5");
+  FILE *stream = unit_test_open_text(text, sizeof(text));
+  struct ndjson_reader *reader = ndjson_reader_create(stream, LANGUAGE_LIMIT);
+  struct answers actual;
+  answers_read(reader, &actual);
+  int wrong_count = answers_compare(&actual, &expected);
+  ndjson_reader_destroy(reader);
+  wrong_count += (file_close(stream) != 0);
+  unit_test_leave_language();
+  return failure_count + unit_test_report("ndjson_read_record()", wrong_count == 0, "the numbers of a file and of a reason, in Spanish");
+}
+
 /** {@inheritdoc} */
 int run_reader_unit_tests(void) {
   int failure_count = check_texts();
@@ -379,5 +452,8 @@ int run_reader_unit_tests(void) {
   failure_count += check_position();
   failure_count += check_ownership();
   failure_count += check_lengths();
+  failure_count += check_long_line("a file", unit_test_open_text);
+  failure_count += check_long_line("a pipe", unit_test_open_pipe);
+  failure_count += check_other_language();
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

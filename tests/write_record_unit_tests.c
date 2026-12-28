@@ -146,6 +146,20 @@ static int check_line(const struct value_case *value_case) {
 }
 
 /**
+ * Write a number in Spanish, which writes 2.5 as 2,5. A file has a point.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_other_language(void) {
+  static const struct value_case value_case = {.name = "a number in Spanish", .json = "[-2.5, 1000000]", .expected = "[-2.5,1000000]\n"};
+  int failures = unit_test_enter_language("es_ES.utf8", "0,5");
+  failures += check_line(&value_case);
+  unit_test_leave_language();
+  return failures;
+}
+
+/**
  * Write one value after the other, and one of them twice.
  *
  * @return int
@@ -378,6 +392,7 @@ int run_write_record_unit_tests(void) {
   for (size_t i = 0; i < sizeof(value_cases) / sizeof(value_cases[0]); i++) {
     failures += check_line(&value_cases[i]);
   }
+  failures += check_other_language();
   failures += check_values_in_a_row();
   failures += check_refusals();
   failures += check_deepest_value();

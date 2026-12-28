@@ -43,23 +43,15 @@ static enum ndjson_status decode_text(struct ndjson_reader *reader, const char *
  * @param struct ndjson_reader *reader
  *   The reader.
  * @param struct text_line *line
- *   The line, with its line break. It has at least one byte, and is changed.
+ *   The line, with its line break and without a byte-order mark. It has at least one byte, and
+ *   is changed.
  * @param struct json **value_out
  *   Receives the value, or NULL when there is none.
  *
  * @return enum ndjson_status
- *   The answer.
+ *   NDJSON_RECORD or NDJSON_FAILURE.
  */
 static enum ndjson_status decode_line(struct ndjson_reader *reader, struct text_line *line, struct json **value_out) {
-  if (reader->line_number == 1) {
-    ndjson_internal_line_skip_mark(line);
-  }
-  if (line->length == 0) {
-    // The file holds the mark alone, which is no line.
-    reader->line_number = 0;
-    return NDJSON_END;
-  }
-
   ndjson_internal_line_cut_break(line);
   if (line->length > reader->max_line_size) {
     return ndjson_internal_refuse_long_line(reader);
@@ -90,20 +82,24 @@ static enum ndjson_status decode_line(struct ndjson_reader *reader, struct text_
  */
 static enum ndjson_status read_value(struct ndjson_reader *reader, struct json **value_out) {
   size_t most_bytes = ndjson_internal_line_find_most_bytes(reader->max_line_size);
-  char *bytes = NULL;
-  size_t length = 0;
-  enum file_line_status line_status = file_read_line(reader->stream, most_bytes, &bytes, &length);
-  int error_number = errno;
-  if (line_status == FILE_END) {
-    return NDJSON_END;
-  }
-
-  reader->line_number++;
+  struct text_line line = {.bytes = NULL, .length = 0};
+  enum file_line_status line_status = file_read_line(reader->stream, most_bytes, &line.bytes, &line.length);
   if (line_status == FILE_FAILURE) {
+    int error_number = errno;
+    reader->line_number++;
     return ndjson_internal_refuse_failed_read(reader, error_number);
   }
-  struct text_line line = {.bytes = bytes, .length = length};
-  enum ndjson_status status = decode_line(reader, &line, value_out);
+  char *bytes = line.bytes;
+  if (line_status == FILE_LINE && reader->line_number == 0) {
+    ndjson_internal_line_skip_mark(&line);
+  }
+
+  // At the end of the file there is no line. A file that holds the mark alone has none either.
+  enum ndjson_status status = NDJSON_END;
+  if (line.length > 0) {
+    reader->line_number++;
+    status = decode_line(reader, &line, value_out);
+  }
   allocator_free(bytes);
   return status;
 }

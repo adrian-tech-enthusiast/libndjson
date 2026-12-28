@@ -48,7 +48,7 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.1](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.1) or later | gives the memory, and lets your program replace where it comes from |
 | [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [5.0.3](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v5.0.3) or later | builds the values, reads them from a text and writes them as one |
 | [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [3.4.1](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v3.4.1) or later | reads the lines, and opens a file to add to it |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.6.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.6.1) or later | libjson and libfile need it |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.6.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.6.1) or later | finds the byte-order mark at the start of a file; libjson and libfile need it too |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program
 that uses libndjson doesn't need it:
@@ -153,6 +153,8 @@ Error: line 3: it is empty.
   reader refuses a part of a value, but a part of a number is a number too: 285 of 2850. Only a line
   break at the end of the file says that the last line is whole, so look at its last byte when a
   lost digit matters.
+- **A file that still grows:** the end is final for a reader. To read the lines that came later,
+  call `clearerr()` on the stream, and create a new reader. It counts its lines from 1.
 
 ### Example: add a value to a file
 
@@ -220,7 +222,7 @@ It adds this line, and makes the file when there is none:
   its buffer in pieces, and not line by line. The header of libfile says at `file_extend()` how a
   lock keeps the second program away.
 - **Your streams:** the library doesn't open or close files. `ndjson_write_record()` takes every
-  stream, such as `stdout`.
+  stream of bytes, such as `stdout`.
 
 ### Compiling
 
