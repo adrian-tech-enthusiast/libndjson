@@ -100,7 +100,7 @@ static enum ndjson_status read_value(struct ndjson_reader *reader, struct json *
   if (line_status == FILE_FAILURE) {
     return ndjson_internal_refuse_failed_read(reader, error_number);
   }
-  struct text_line line = {bytes, length};
+  struct text_line line = {.bytes = bytes, .length = length};
   enum ndjson_status status = decode_line(reader, &line, value_out);
   allocator_free(bytes);
   return status;

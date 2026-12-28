@@ -5,7 +5,7 @@
  * All memory comes from liballocator, also that of the values.
  *
  * A number is kept as a double. Whole numbers up to 2^53 (9007199254740992) on both sides of 0
- * are exact, and a larger one can become its neighbour. So an id above that belongs in a string
+ * are exact, and a larger one can become its neighbor. So an id above that belongs in a string
  * (RFC 8259, section 6).
  *
  * One thread at a time may use a reader, and one at a time may write to a stream. Several may
