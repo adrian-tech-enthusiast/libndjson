@@ -58,9 +58,9 @@ static int check_file(FILE *stream, const struct answers *expected) {
 static int check_copied_values(FILE *stream, const struct answers *expected) {
   FILE *copy = unit_test_open_text("", 0);
   size_t value_count = answers_copy_values(stream, copy);
-  int wrong_count = value_count != expected->last_line;
+  int wrong_count = (value_count != expected->last_line);
   wrong_count += check_file(copy, expected);
-  wrong_count += file_close(copy) != 0;
+  wrong_count += (file_close(copy) != 0);
   return wrong_count;
 }
 
@@ -87,7 +87,7 @@ static int check_damaged_copy(const char *bytes, size_t length, void *context) {
   if (expected.last_status == NDJSON_END) {
     wrong_count += check_copied_values(stream, &expected);
   }
-  wrong_count += file_close(stream) != 0;
+  wrong_count += (file_close(stream) != 0);
   return wrong_count;
 }
 

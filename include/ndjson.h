@@ -21,6 +21,7 @@
  *   RFC 8259, The JavaScript Object Notation (JSON) Data Interchange Format (2017),
  *   for each value.
  */
+
 #ifndef NDJSON_H
 #define NDJSON_H
 
@@ -46,7 +47,7 @@ enum ndjson_status {
   /**
    * A refusal; ndjson_reader_error() says why.
    */
-  NDJSON_FAILURE
+  NDJSON_FAILURE,
 };
 
 /**

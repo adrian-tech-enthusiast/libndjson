@@ -44,6 +44,7 @@ enum ndjson_status ndjson_internal_refuse_line(struct ndjson_reader *reader, con
 /** {@inheritdoc} */
 enum ndjson_status ndjson_internal_refuse_long_line(struct ndjson_reader *reader) {
   char reason[LONG_LINE_REASON_SIZE];
+
   // It takes at most 45 bytes, and the room has 48.
   (void)snprintf(reason, sizeof(reason), "it is longer than %zu bytes", reader->max_line_size);
   return ndjson_internal_refuse_line(reader, reason);
@@ -66,6 +67,7 @@ enum ndjson_status ndjson_internal_refuse_json(struct ndjson_reader *reader, con
   // libjson got one line, and calls it line 1.
   struct json_error placed_error = *error;
   placed_error.line = reader->line_number;
+
   // The room is enough for every error.
   (void)json_error_text(&placed_error, reader->error, sizeof(reader->error));
   return NDJSON_FAILURE;
@@ -87,6 +89,7 @@ static enum ndjson_status refuse_unread_file(struct ndjson_reader *reader, int e
   errno = error_number;
   (void)file_error_text(NULL, system_reason, sizeof(system_reason)); // A reason that is cut off still helps.
   char reason[JSON_REASON_SIZE];
+
   // The words take 24 bytes and the system's reason at most 134, and the room has 160.
   (void)snprintf(reason, sizeof(reason), UNREADABLE "%s", system_reason);
   return ndjson_internal_refuse_line(reader, reason);

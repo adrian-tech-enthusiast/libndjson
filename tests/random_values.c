@@ -3,6 +3,7 @@
  * @brief Random JSON values, as the texts that libjson writes for them.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include "random_values.h"
@@ -121,7 +122,7 @@ static size_t append_next(struct random_value *value, struct prng *prng, struct 
     append_string(value, prng);
     return open_count;
   }
-  int is_object = type == 2;
+  int is_object = (type == 2);
   size_t part_count = (size_t)prng_next_below(prng, MOST_PARTS + 1);
   append(value, (is_object != 0) ? "{" : "[");
   containers[open_count] = (struct open_container){.is_object = is_object, .part_count = part_count};
@@ -142,7 +143,7 @@ static void append_part_start(struct random_value *value, const struct open_cont
   }
   if (container->is_object != 0) {
     char key[KEY_SIZE];
-    (void)snprintf(key, sizeof(key), "\"key %zu\":", container->written_count);  // The room is enough for each number.
+    (void)snprintf(key, sizeof(key), "\"key %zu\":", container->written_count); // The room is enough for each number.
     append(value, key);
   }
 }

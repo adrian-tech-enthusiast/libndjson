@@ -22,7 +22,7 @@
 int main(void) {
   struct allocator_counter *counter = allocator_counter_of_program();
   if (allocator_counter_install(counter) != 0) {
-    (void)unit_test_report("the counter", 0, "stands before malloc()");  // The program ends with a failure anyway.
+    (void)unit_test_report("the counter", 0, "stands before malloc()"); // The program ends with a failure anyway.
     return EXIT_FAILURE;
   }
   if (unit_test_enter_folder("build") != 0) {

@@ -179,8 +179,8 @@ static int check_text(const char *subject, const struct text_case *test, open_te
     bytes[i] = (test->text[i] == '@') ? '\0' : test->text[i];
   }
   struct answers expected = {.last_status = (test->error[0] == '\0') ? NDJSON_END : NDJSON_FAILURE, .last_line = test->last_line};
-  (void)snprintf(expected.values, sizeof(expected.values), "%s", test->expected);  // The room is enough for each text of the tables.
-  (void)snprintf(expected.reason, sizeof(expected.reason), "%s", test->error);  // It is as large as the library's own.
+  (void)snprintf(expected.values, sizeof(expected.values), "%s", test->expected); // The room is enough for each text of the tables.
+  (void)snprintf(expected.reason, sizeof(expected.reason), "%s", test->error); // It is as large as the library's own.
   FILE *stream = open_text(bytes, length);
   struct ndjson_reader *reader = ndjson_reader_create(stream, test->max_line_size);
   struct answers actual;
@@ -188,7 +188,7 @@ static int check_text(const char *subject, const struct text_case *test, open_te
   int wrong_count = answers_compare(&actual, &expected);
   wrong_count += answers_ask_again(reader, &actual);
   ndjson_reader_destroy(reader);
-  wrong_count += file_close(stream) != 0;
+  wrong_count += (file_close(stream) != 0);
   return unit_test_report(subject, wrong_count == 0, test->name);
 }
 
@@ -260,7 +260,7 @@ static int check_missing_place(void) {
   answers_read(reader, &later);
   int wrong_count = answers_compare(&later, &expected);
   ndjson_reader_destroy(reader);
-  wrong_count += file_close(stream) != 0;
+  wrong_count += (file_close(stream) != 0);
   return failure_count + unit_test_report("ndjson_read_record()", wrong_count == 0, "a call after value_out was NULL");
 }
 
@@ -299,7 +299,7 @@ static int check_ownership(void) {
   FILE *stream = unit_test_open_text("[1,2]\n3\n", 8);
   struct ndjson_reader *reader = ndjson_reader_create(stream, SIZE_MAX);
   struct json *value = NULL;
-  (void)ndjson_read_record(reader, &value);  // The text of the value says whether it was read.
+  (void)ndjson_read_record(reader, &value); // The text of the value says whether it was read.
   ndjson_reader_destroy(reader);
   char *text = json_encode(value);
   int is_value_there = text != NULL && strcmp(text, "[1,2]") == 0;
@@ -322,7 +322,7 @@ static void write_strings(FILE *stream) {
   memset(letters, 'a', MOST_LETTERS);
   letters[MOST_LETTERS] = '\0';
   for (int length = 0; length <= MOST_LETTERS; length++) {
-    (void)fprintf(stream, "\"%.*s\"\r\n", length, letters);  // The reader misses what isn't written.
+    (void)fprintf(stream, "\"%.*s\"\r\n", length, letters); // The reader misses what isn't written.
   }
 }
 

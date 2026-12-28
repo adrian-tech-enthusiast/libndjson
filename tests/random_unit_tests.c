@@ -119,7 +119,7 @@ static int check_values_in_files(void) {
   if (are_open != 0) {
     failure_count += check_values(expected, written, copied);
   }
-  (void)file_close(expected);  // The three have been compared.
+  (void)file_close(expected); // The three have been compared.
   (void)file_close(written);
   (void)file_close(copied);
   return failure_count;
@@ -189,8 +189,8 @@ static int check_texts(void) {
   for (int i = 0; i < TEXT_COUNT; i++) {
     struct answers answers;
     wrong_count += check_random_text(prng, &answers);
-    read_count += answers.last_status == NDJSON_END;
-    refused_count += answers.last_status == NDJSON_FAILURE;
+    read_count += (answers.last_status == NDJSON_END);
+    refused_count += (answers.last_status == NDJSON_FAILURE);
   }
   prng_destroy(prng);
   printf("Of %d random texts, %d are read and %d are refused.\n", TEXT_COUNT, read_count, refused_count);

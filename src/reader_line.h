@@ -14,14 +14,14 @@
 struct text_line {
 
   /**
-   * The bytes, with a NUL behind them. There can be zero bytes among them too.
+   * The bytes, with a zero byte behind them. There can be others among them too.
    *
    * @var char *bytes.
    */
   char *bytes;
 
   /**
-   * Their number, without the NUL.
+   * Their number, without the zero byte behind them.
    *
    * @var size_t length.
    */
@@ -53,7 +53,7 @@ void ndjson_internal_line_skip_mark(struct text_line *line);
  * The last line of a file may have none, and a CR alone at its end goes too.
  *
  * @param struct text_line *line
- *   The line. It has at least one byte, and a NUL takes the place of its line break.
+ *   The line. It has at least one byte, and a zero byte takes the place of its line break.
  */
 void ndjson_internal_line_cut_break(struct text_line *line);
 

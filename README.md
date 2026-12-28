@@ -48,14 +48,14 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.0) or later | gives the memory, and lets your program replace where it comes from |
 | [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [5.0.2](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v5.0.2) or later | builds the values, reads them from a text and writes them as one |
 | [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [3.4.0](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v3.4.0) or later | reads the lines, and opens a file to add to it |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.5.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.5.0) or later | libjson and libfile need it |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.6.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.6.0) or later | libjson and libfile need it |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program
 that uses libndjson doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.2.0) or later | the libraries above need it |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.4.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.4.0) or later | the libraries above need it |
 
 ## Installation
 

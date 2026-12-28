@@ -2,6 +2,7 @@
  * @file rules.h
  * @brief What the rules of the format say about a text, found in another way than the reader's.
  */
+
 #ifndef RULES_H
 #define RULES_H
 
