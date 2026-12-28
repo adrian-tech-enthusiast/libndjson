@@ -45,28 +45,28 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [5.0.2](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v5.0.2) or later | builds the values, reads them from a text and writes them as one |
-| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [3.4.0](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v3.4.0) or later | reads the lines, and opens a file to add to it |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.6.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.6.0) or later | libjson and libfile need it |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.1](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.1) or later | gives the memory, and lets your program replace where it comes from |
+| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [5.0.3](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v5.0.3) or later | builds the values, reads them from a text and writes them as one |
+| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [3.4.1](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v3.4.1) or later | reads the lines, and opens a file to add to it |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.6.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.6.1) or later | libjson and libfile need it |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program
 that uses libndjson doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.4.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.4.0) or later | the libraries above need it |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.5.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.5.0) or later | the libraries above need it |
 
 ## Installation
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libndjson/releases). After the four
-libraries above, these commands install version 2.0.2:
+libraries above, these commands install version 2.0.3:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v2.0.2
+   VERSION=v2.0.3
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libndjson/releases/download/$VERSION/libndjson.so -o /usr/local/lib/libndjson.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libndjson/$VERSION/include/ndjson.h -o /usr/local/include/ndjson.h
    ```
