@@ -27,11 +27,6 @@
 #define LINE_SIZE (LETTER_COUNT + 4)
 
 /**
- * The room for what is said about one job.
- */
-#define NAME_SIZE (ALLOCATOR_COUNTER_TEXT_SIZE + 40)
-
-/**
  * A job that asks for memory.
  */
 struct memory_job {
@@ -238,30 +233,7 @@ static size_t count_requests(allocator_job_function run) {
 }
 
 /**
- * Report whether a job has told each time that its memory was missing.
- *
- * @param const struct memory_job *job
- *   The job.
- * @param const struct allocator_counter_report *report
- *   What the counter has seen.
- * @param size_t request_count
- *   How often the job has to ask for memory.
- * @param const char *way
- *   How the requests failed, for the line of the check.
- *
- * @return int
- *   The number of checks that failed: 0 or 1.
- */
-static int report_failures(const struct memory_job *job, const struct allocator_counter_report *report, size_t request_count, const char *way) {
-  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
-  int is_right = allocator_counter_describe(report, request_count, text, sizeof(text));
-  char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "%s, each one %s", text, way);  // The room is enough for both.
-  return unit_test_report(job->subject, is_right, name);
-}
-
-/**
- * Do a job with too little memory in both ways. The last round of each has enough.
+ * Do a job with too little memory in both ways.
  *
  * @param const struct memory_job *job
  *   The job.
@@ -272,12 +244,11 @@ static int report_failures(const struct memory_job *job, const struct allocator_
 static int check_job(const struct memory_job *job) {
   size_t json_count = count_requests(job->run_json);
   printf("%s asks for memory %zu times itself, and libjson %zu times.\n", job->subject, job->own_request_count, json_count);
-  size_t request_count = job->own_request_count + json_count;
   struct allocator_counter *counter = allocator_counter_of_program();
-  struct allocator_counter_report report = allocator_counter_fail_each(counter, job->run, NULL, request_count + 1);
-  int failure_count = report_failures(job, &report, request_count, "alone");
-  report = allocator_counter_fail_from_each(counter, job->run, NULL, request_count + 1);
-  return failure_count + report_failures(job, &report, request_count, "with all after it");
+  const struct allocator_counter_job counted_job = {.run = job->run, .request_count = job->own_request_count + json_count};
+  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
+  int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
+  return unit_test_report(job->subject, is_right, text);
 }
 
 /**
