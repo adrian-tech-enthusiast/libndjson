@@ -3,7 +3,6 @@
  * @brief The test program: it runs each group of tests in a folder of its own.
  */
 
-#include <stddef.h>
 #include <stdlib.h>
 #include <allocator_counter.h>
 #include <test.h>

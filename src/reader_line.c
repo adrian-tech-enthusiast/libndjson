@@ -5,17 +5,12 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include <string.h>
+#include <strutils.h>
 #include "reader_line.h"
 
 /**
- * The UTF-8 byte-order mark, which some programs write at the start of a file. A
- * reader may ignore it (RFC 8259, section 8.1).
- */
-#define BYTE_ORDER_MARK "\xEF\xBB\xBF"
-
-/**
- * The number of bytes of the byte-order mark.
+ * The number of bytes of the UTF-8 byte-order mark, which some programs write at the start of a
+ * file. A reader may ignore it (RFC 8259, section 8.1).
  */
 #define BYTE_ORDER_MARK_LENGTH 3
 
@@ -35,13 +30,9 @@ size_t ndjson_internal_line_find_most_bytes(size_t max_line_size) {
 
 /** {@inheritdoc} */
 void ndjson_internal_line_skip_mark(struct text_line *line) {
-  if (line->length < BYTE_ORDER_MARK_LENGTH) {
-    return;
-  }
-  if (memcmp(line->bytes, BYTE_ORDER_MARK, BYTE_ORDER_MARK_LENGTH) == 0) {
-    line->bytes += BYTE_ORDER_MARK_LENGTH;
-    line->length -= BYTE_ORDER_MARK_LENGTH;
-  }
+  size_t mark_length = st_byte_order_mark_length(line->bytes, line->length);
+  line->bytes += mark_length;
+  line->length -= mark_length;
 }
 
 /** {@inheritdoc} */
