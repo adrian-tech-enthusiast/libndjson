@@ -64,12 +64,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libndjson/releases). After the four
-libraries above, these commands install version 2.0.5:
+libraries above, these commands install version 2.1.0:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v2.0.5
+   VERSION=v2.1.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libndjson/releases/download/$VERSION/libndjson.so -o /usr/local/lib/libndjson.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libndjson/$VERSION/include/ndjson.h -o /usr/local/include/ndjson.h
    ```
