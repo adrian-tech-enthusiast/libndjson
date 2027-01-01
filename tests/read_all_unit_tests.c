@@ -26,6 +26,7 @@
 #include <wchar.h>
 #include <file_stream.h>
 #include <json.h>
+#include <str_copy.h>
 #include <test.h>
 #include <test_files.h>
 #include <test_surroundings.h>
@@ -426,7 +427,7 @@ static enum ndjson_status take_value(const struct json *value, size_t line, stru
  */
 static enum ndjson_status take_value_with_a_reason(const struct json *value, size_t line, struct ndjson_error *error, void *context) {
   bool is_empty = (error->reason[0] == '\0');
-  (void)snprintf(error->reason, sizeof(error->reason), "nobody reads this"); // It fits.
+  str_copy_text_into("nobody reads this", error->reason, sizeof(error->reason));
   return is_empty ? take_value(value, line, error, context) : NDJSON_CALLBACK_FAILED;
 }
 
@@ -534,7 +535,7 @@ static enum ndjson_status refuse_with_controls(const struct json *value, size_t 
  */
 static enum ndjson_status write_controls_by_hand(const struct json *value, size_t line, struct ndjson_error *error, void *context) {
   enum ndjson_status status = take_value(value, line, error, context);
-  (void)snprintf(error->reason, sizeof(error->reason), "%s", REASON_WITH_CONTROLS); // It fits.
+  str_copy_text_into(REASON_WITH_CONTROLS, error->reason, sizeof(error->reason));
   return (status == NDJSON_OK) ? NDJSON_CALLBACK_FAILED : status;
 }
 

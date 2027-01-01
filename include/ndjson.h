@@ -92,10 +92,10 @@ enum ndjson_last_line_break {
  * @param struct ndjson_error *error
  *   The error of the call, never NULL, with an empty reason before each value. A function that
  *   refuses the value writes its sentence into the reason: ndjson_refuse_record() does it for a
- *   text, and snprintf() with sizeof(error->reason) for one with numbers. The line is filled in
- *   already: the function leaves it out of its sentence. The sentence may show a text of the file
- *   as it is: ndjson_read_all() gives each control character in it, such as a line break, as one
- *   space.
+ *   text, and str_format_text() of libstr with sizeof(error->reason) for one with numbers. The line
+ *   is filled in already: the function leaves it out of its sentence. The sentence may show a text
+ *   of the file as it is: ndjson_read_all() gives each control character in it, such as a line
+ *   break, as one space.
  * @param void *context
  *   What the caller of ndjson_read_all() has given for it. It may be NULL.
  *

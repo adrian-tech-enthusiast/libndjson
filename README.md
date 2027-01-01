@@ -158,9 +158,10 @@ Error: line 3: it is empty.
 ```
 
 - **What a value must hold** is your program's rule: its type and its keys. Your function writes its
-  reason with `ndjson_refuse_record()`, or with `snprintf()` into `error->reason`. The library puts
-  the line in front, and turns each control character in it into one space: a reason can show a text
-  of the file, such as `the city 'x' is unknown`.
+  reason with `ndjson_refuse_record()`. A reason with numbers goes into `error->reason` with
+  `str_format_text()` of `libstr`. The library puts the line in front, and turns each control
+  character in it into one space: a reason can show a text of the file, such as
+  `the city 'x' is unknown`.
 - **The value is the library's.** It is freed after your function, so copy what you want to keep.
 - **The limit** counts the bytes of a line, without its line break and without a byte-order mark.
   Pass `NDJSON_NO_LIMIT` for none; 0 is refused.
