@@ -53,7 +53,7 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.0) or later | gives the memory, and lets your program replace where it comes from |
 | [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [6.3.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v6.3.0) or later | builds the values, reads them from a text and writes them as one |
 | [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [4.2.1](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v4.2.1) or later | reads the lines, and adds a line to a file |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.4.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.4.0) or later | copies and cuts the texts of an error; libjson and libfile need it too |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.5.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.5.0) or later | copies and cuts the texts of an error; libjson and libfile need it too |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
 that uses libndjson doesn't need them:
@@ -70,12 +70,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libndjson/releases). After the four
-libraries above, these commands install version 3.0.0:
+libraries above, these commands install version 3.0.1:
 
 1. Download the library and its headers:
 
    ```bash
-   VERSION=v3.0.0
+   VERSION=v3.0.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libndjson/releases/download/$VERSION/libndjson.so.3 -o /usr/local/lib/libndjson.so.3
    sudo ln -sf libndjson.so.3 /usr/local/lib/libndjson.so
    for header in ndjson ndjson_status_codes; do
