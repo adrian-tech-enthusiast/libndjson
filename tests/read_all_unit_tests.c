@@ -492,6 +492,53 @@ static enum ndjson_status refuse_with_a_wrong_place(const struct json *value, si
 }
 
 /**
+ * A reason that shows a text of a file with a line break, an escape sequence that clears the
+ * screen, and a control character of two bytes: U+0085, which some terminals take as a line break.
+ */
+#define REASON_WITH_CONTROLS "the city 'a\nb\x1B[2Jc\xC2\x85" "d\xC3\xA9' is unknown"
+
+/**
+ * Count a value, and refuse it with a text of the file in the sentence.
+ *
+ * @param const struct json *value
+ *   The value.
+ * @param size_t line
+ *   Its line.
+ * @param struct ndjson_error *error
+ *   Receives the reason.
+ * @param void *context
+ *   The count, a size_t.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_CALLBACK_FAILED.
+ */
+static enum ndjson_status refuse_with_controls(const struct json *value, size_t line, struct ndjson_error *error, void *context) {
+  enum ndjson_status status = take_value(value, line, error, context);
+  return (status == NDJSON_OK) ? ndjson_refuse_record(error, REASON_WITH_CONTROLS) : status;
+}
+
+/**
+ * Count a value, and refuse it with the same sentence, written into the error by hand.
+ *
+ * @param const struct json *value
+ *   The value.
+ * @param size_t line
+ *   Its line.
+ * @param struct ndjson_error *error
+ *   Receives the reason.
+ * @param void *context
+ *   The count, a size_t.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_CALLBACK_FAILED.
+ */
+static enum ndjson_status write_controls_by_hand(const struct json *value, size_t line, struct ndjson_error *error, void *context) {
+  enum ndjson_status status = take_value(value, line, error, context);
+  (void)snprintf(error->reason, sizeof(error->reason), "%s", REASON_WITH_CONTROLS); // It fits.
+  return (status == NDJSON_OK) ? NDJSON_CALLBACK_FAILED : status;
+}
+
+/**
  * The functions for the values.
  */
 static const struct visit_case visit_cases[] = {
@@ -500,6 +547,8 @@ static const struct visit_case visit_cases[] = {
   {"the second value is refused", refuse_second_value, 2, "line 2: the second value is refused"},
   {"a refusal without a reason", refuse_quietly, 1, "line 1: the function of the caller refused the value"},
   {"a refusal with a wrong place", refuse_with_a_wrong_place, 1, "line 1: the place is wrong"},
+  {"a reason with control characters", refuse_with_controls, 1, "line 1: the city 'a b [2Jc d\xC3\xA9' is unknown"},
+  {"control characters in a reason by hand", write_controls_by_hand, 1, "line 1: the city 'a b [2Jc d\xC3\xA9' is unknown"},
 };
 
 /**
