@@ -14,6 +14,7 @@ Each function says now with the type of its answer how it ended, and a refusal h
 | `ndjson_reader_error(reader)`, a sentence | `error.reason` without its place, or `ndjson_error_text(&error, text)` for the same sentence as before |
 | `NDJSON_RECORD`, `NDJSON_END`, `NDJSON_FAILURE` | `NDJSON_OK` at the end of the file, and a status for each kind of refusal |
 | `ndjson_write_record(file, value) != 0`, with `errno` | `ndjson_write_record(file, value, &error) != NDJSON_OK`, with `error.system_error` |
+| `file_extend()`, `ndjson_write_record()` and `file_close()` for one value | the same three, or `ndjson_add_record(path, value, FILE_NOT_SYNCED, &error)`, which also takes the lock of the file |
 
 `NDJSON_LAST_LINE_BREAK_NOT_NEEDED` takes each file that version 2 took. When the writer of your
 files ends each line, pass `NDJSON_LAST_LINE_BREAK_NEEDED`: a file whose last line was cut off is
@@ -41,11 +42,10 @@ The compiler finds nothing here:
 
 ## From version 1 to version 2
 
-The values are those of libjson 5.
-[Its UPGRADING.md](https://github.com/adrian-tech-enthusiast/libjson/blob/main/UPGRADING.md#from-version-4-to-version-5)
-says what your program changes for them.
-The functions of this library keep their names and their arguments, so the compiler finds nothing
-here. But these calls answer otherwise:
+The values are those of libjson 5. [Its
+UPGRADING.md](https://github.com/adrian-tech-enthusiast/libjson/blob/main/UPGRADING.md#from-version-4-to-version-5)
+says what your program changes for them. The functions of this library keep their names and their
+arguments, so the compiler finds nothing here. But these calls answer otherwise:
 
 | Call | Version 1 | Version 2 |
 |---|---|---|

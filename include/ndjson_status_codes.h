@@ -94,10 +94,22 @@ enum ndjson_status {
   NDJSON_CALLBACK_FAILED = 8,
 
   /**
+   * Another program or thread is adding to the file right now. A second call a moment later can
+   * work.
+   */
+  NDJSON_IN_USE = 9,
+
+  /**
    * The last line of the file has no line break, and the call needs one: the line may have been
    * cut off. The error has the line.
    */
   NDJSON_OPEN_LINE = 10,
+
+  /**
+   * The line is in the file, and waiting until the name of a new file is on the disk has failed. A
+   * second call would add the line twice. The error has the system's number.
+   */
+  NDJSON_NAME_NOT_SYNCED = 11,
 };
 
 /**

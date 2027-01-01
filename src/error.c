@@ -18,7 +18,6 @@
  * @brief The error of a call: why something is refused, and in which place.
  */
 
-#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -102,10 +101,26 @@ enum ndjson_status ndjson_internal_refuse_json(struct ndjson_error *error, size_
   return status;
 }
 
+/**
+ * Find what stands in front of the reason of the system.
+ *
+ * @param enum ndjson_status status
+ *   NDJSON_READ_FAILED, NDJSON_WRITE_FAILED or NDJSON_NAME_NOT_SYNCED.
+ *
+ * @return const char*
+ *   The text, with a colon and a space at its end.
+ */
+static const char* find_beginning(enum ndjson_status status) {
+  if (status == NDJSON_READ_FAILED) {
+    return "the file can't be read: ";
+  }
+  return (status == NDJSON_WRITE_FAILED) ? "the file can't be written: " : "the line is in the file, and the name of the file may not be on the disk: ";
+}
+
 /** {@inheritdoc} */
 enum ndjson_status ndjson_internal_refuse_system(struct ndjson_error *error, enum ndjson_status status, size_t line, int system_error) {
-  bool is_read = (status == NDJSON_READ_FAILED);
-  fill_error(error, status, line, is_read ? "the file can't be read: " : "the file can't be written: ");
+  const char *beginning = find_beginning(status);
+  fill_error(error, status, line, beginning);
   if (error == NULL) {
     return status;
   }
@@ -113,7 +128,7 @@ enum ndjson_status ndjson_internal_refuse_system(struct ndjson_error *error, enu
 
   // The reason of the system takes the rest of the room, and its end is cut when it is too long.
   size_t length = strlen(error->reason);
-  enum file_status file_status = is_read ? FILE_READ_FAILED : FILE_WRITE_FAILED;
+  enum file_status file_status = (status == NDJSON_READ_FAILED) ? FILE_READ_FAILED : FILE_WRITE_FAILED;
   file_error_text(file_status, system_error, NULL, &error->reason[length], sizeof(error->reason) - length);
   return status;
 }

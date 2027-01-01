@@ -67,9 +67,11 @@ static const struct status_case status_cases[] = {
   {"the sentence of NDJSON_READ_FAILED", NDJSON_READ_FAILED, "The system could not read the file."},
   {"the sentence of NDJSON_WRITE_FAILED", NDJSON_WRITE_FAILED, "The system could not write the file."},
   {"the sentence of NDJSON_CALLBACK_FAILED", NDJSON_CALLBACK_FAILED, "The function of the caller refused a value."},
+  {"the sentence of NDJSON_IN_USE", NDJSON_IN_USE, "Another program or thread is adding to the file right now."},
   {"the sentence of NDJSON_OPEN_LINE", NDJSON_OPEN_LINE, "The last line has no line break, so it may have been cut off."},
+  {"the sentence of NDJSON_NAME_NOT_SYNCED", NDJSON_NAME_NOT_SYNCED, "The line is in the file, and the name of the file may not be on the disk."},
   {"the sentence of -1", (enum ndjson_status)-1, "This number is no status of libndjson."},
-  {"the sentence of the number behind the last status", (enum ndjson_status)(NDJSON_OPEN_LINE + 1), "This number is no status of libndjson."},
+  {"the sentence of the number behind the last status", (enum ndjson_status)(NDJSON_NAME_NOT_SYNCED + 1), "This number is no status of libndjson."},
 };
 
 /**

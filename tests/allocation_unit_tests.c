@@ -25,6 +25,7 @@
 #include <allocator.h>
 #include <allocator_counter.h>
 #include <allocator_counter_failures.h>
+#include <file_contents.h>
 #include <file_stream.h>
 #include <json.h>
 #include <test.h>
@@ -42,6 +43,11 @@
  * The room for a line with the long string: its letters, two quotes, an LF and a zero byte.
  */
 #define LINE_SIZE (LETTER_COUNT + 4)
+
+/**
+ * The file that a string is added to.
+ */
+#define FILE_NAME "string.ndjson"
 
 /**
  * More requests for memory than any job here makes.
@@ -265,6 +271,52 @@ static enum allocator_job_result encode_string(void *context) {
 }
 
 /**
+ * Add a string to a file. When it can't be added, the file has to stay as it was.
+ *
+ * @param void *context
+ *   Not used.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result add_string(void *context) {
+  (void)context;
+  static const char line[] = "\"Quito\"\n";
+  struct json *value = json_string("Quito");
+  if (value == NULL) {
+    return ALLOCATOR_JOB_FAILED;
+  }
+  size_t setup_status = unit_test_write_text(FILE_NAME, "");
+  struct ndjson_error error;
+  enum ndjson_status status = ndjson_add_record(FILE_NAME, value, FILE_NOT_SYNCED, &error);
+  json_destroy(&value);
+  bool is_said = error.status == status && error.line == 0 && error.system_error == 0;
+  bool is_refused = status == NDJSON_NO_MEMORY && unit_test_has_file_bytes(FILE_NAME, "", 0);
+  bool is_written = status == NDJSON_OK && unit_test_has_file_bytes(FILE_NAME, line, sizeof(line) - 1);
+  setup_status += (remove(FILE_NAME) != 0) ? 1 : 0;
+  if (setup_status != 0 || !is_said || is_refused == is_written) {
+    return ALLOCATOR_JOB_WRONG;
+  }
+  return is_written ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_FAILED;
+}
+
+/**
+ * Add the line of add_string() with libfile alone.
+ *
+ * @param void *context
+ *   Not used.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result add_line_alone(void *context) {
+  (void)context;
+  enum file_status status = file_add_line(FILE_NAME, "\"Quito\"", FILE_NOT_SYNCED, NULL);
+  int remove_status = remove(FILE_NAME);
+  return (status == FILE_OK && remove_status == 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_FAILED;
+}
+
+/**
  * Count how often a job asks for memory when there is enough.
  *
  * @param allocator_job_function run
@@ -334,6 +386,7 @@ size_t run_allocation_unit_tests(void) {
   static const struct memory_job jobs[] = {
     {.subject = "ndjson_read_all() with a long line", .run = read_long_line, .run_json = decode_long_line, .run_file = read_whole_file},
     {.subject = "ndjson_write_record()", .run = write_string, .run_json = encode_string, .run_file = NULL},
+    {.subject = "ndjson_add_record()", .run = add_string, .run_json = encode_string, .run_file = add_line_alone},
   };
   size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(jobs) / sizeof(jobs[0]); i++) {
