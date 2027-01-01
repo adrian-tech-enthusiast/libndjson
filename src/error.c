@@ -19,10 +19,10 @@
  */
 
 #include <stdint.h>
-#include <stdio.h>
 #include <string.h>
 #include <file_status_codes.h>
 #include <str.h>
+#include <str_rule_exceptions.h>
 #include "error.h"
 
 _Static_assert(SIZE_MAX <= UINT64_MAX, "libndjson needs a size_t of at most 64 bits: each sentence has room for numbers of 20 digits");
@@ -143,10 +143,10 @@ void ndjson_error_text(const struct ndjson_error *error, char text_out[static ND
   // Each sentence fits: the room has 64 bytes more than a reason, and two numbers of 20 digits
   // with the words around them take 57.
   if (error->line == 0) {
-    (void)snprintf(text_out, NDJSON_ERROR_TEXT_SIZE, "%s", error->reason); // It fits.
+    str_copy_text_into(error->reason, text_out, NDJSON_ERROR_TEXT_SIZE);
   } else if (error->column == 0) {
-    (void)snprintf(text_out, NDJSON_ERROR_TEXT_SIZE, "line %zu: %s", error->line, error->reason); // It fits.
+    str_format_text(text_out, NDJSON_ERROR_TEXT_SIZE, "line %zu: %s", error->line, error->reason);
   } else {
-    (void)snprintf(text_out, NDJSON_ERROR_TEXT_SIZE, "line %zu, column %zu: %s", error->line, error->column, error->reason); // It fits.
+    str_format_text(text_out, NDJSON_ERROR_TEXT_SIZE, "line %zu, column %zu: %s", error->line, error->column, error->reason);
   }
 }
