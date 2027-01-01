@@ -14,14 +14,14 @@
 */
 
 /**
- * @file reader_line.c
+ * @file line.c
  * @brief Take off what a line has besides its text: the byte-order mark and the line break.
  */
 
 #include <stddef.h>
 #include <stdint.h>
-#include <strutils.h>
-#include "reader_line.h"
+#include <utf8.h>
+#include "line.h"
 
 /**
  * The number of bytes of the UTF-8 byte-order mark, which some programs write at the start of a
@@ -45,14 +45,15 @@ size_t ndjson_internal_line_find_most_bytes(size_t max_line_size) {
 
 /** {@inheritdoc} */
 void ndjson_internal_line_skip_mark(struct text_line *line) {
-  size_t mark_length = st_byte_order_mark_length(line->bytes, line->length);
+  size_t mark_length = utf8_measure_byte_order_mark(line->bytes, line->length);
   line->bytes += mark_length;
   line->length -= mark_length;
 }
 
 /** {@inheritdoc} */
 void ndjson_internal_line_cut_break(struct text_line *line) {
-  if (line->bytes[line->length - 1] == '\n') {
+  line->has_line_feed = (line->bytes[line->length - 1] == '\n');
+  if (line->has_line_feed) {
     line->length--;
   }
   if (line->length > 0 && line->bytes[line->length - 1] == '\r') {

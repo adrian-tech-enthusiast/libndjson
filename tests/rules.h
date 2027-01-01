@@ -15,13 +15,14 @@
 
 /**
  * @file rules.h
- * @brief What the rules of the format say about a text, found in another way than the reader's.
+ * @brief What the rules of the format say about a text, found in another way than the library's.
  */
 
 #ifndef RULES_H
 #define RULES_H
 
 #include <stddef.h>
+#include "../include/ndjson.h"
 #include "answers.h"
 
 /**
@@ -64,10 +65,17 @@ struct ndjson_text {
    * @var size_t max_line_size.
    */
   size_t max_line_size;
+
+  /**
+   * Whether the last line needs a line break too.
+   *
+   * @var enum ndjson_last_line_break last_line_break.
+   */
+  enum ndjson_last_line_break last_line_break;
 };
 
 /**
- * Find the right answers of a reader: cut the text into its lines in memory, and look at each line
+ * Find the right answers for a text: cut the text into its lines in memory, and look at each line
  * for itself. libjson says what a line without a mistake of the format gives.
  *
  * @param const struct ndjson_text *text

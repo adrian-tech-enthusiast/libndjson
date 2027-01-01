@@ -21,6 +21,7 @@
 #ifndef RANDOM_VALUES_H
 #define RANDOM_VALUES_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <prng.h>
 
@@ -49,11 +50,11 @@ struct random_value {
   size_t length;
 
   /**
-   * 1 when a part didn't fit, and is missing; otherwise 0.
+   * True when a part didn't fit, and is missing.
    *
-   * @var int is_too_long.
+   * @var bool is_too_long.
    */
-  int is_too_long;
+  bool is_too_long;
 };
 
 /**

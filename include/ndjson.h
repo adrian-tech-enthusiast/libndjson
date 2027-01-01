@@ -23,12 +23,12 @@
  * are exact, and a larger one can become its neighbor. So an id above that belongs in a string
  * (RFC 8259, section 6).
  *
- * One thread at a time may use a reader, and one at a time may write to a stream. Several may
+ * One thread at a time may read from a stream, and one at a time may write to it. Several may
  * write the same value, as long as none changes it.
  *
  * One program at a time may add to a file: the lines of two would be mixed, because a stream
- * writes its buffer in pieces, and not line by line. libfile's file_extend() says how a lock
- * keeps the second one away.
+ * writes its buffer in pieces, and not line by line. ndjson_add_record() keeps the second one
+ * away with a lock.
  *
  * @see https://github.com/ndjson/ndjson-spec
  *   NDJSON 1.0.0 (2014), sections 3.1 and 3.2.
@@ -41,150 +41,204 @@
 #define NDJSON_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
-#include <json.h>
+#include <file_options.h>
+#include <json_tree.h>
+#include "ndjson_status_codes.h"
 
 /**
- * What ndjson_read_record() found.
+ * The limit that takes a line of every length. A limit of 0 is refused, so this name has to be
+ * written. Then a file without a line break is one line in memory.
  */
-enum ndjson_status {
+#define NDJSON_NO_LIMIT SIZE_MAX
+
+/**
+ * Whether the last line of a file needs a line break too.
+ *
+ * A file whose last line has none can be complete, or its writer has stopped in the middle: when
+ * it was stopped inside a number, the part that is there is a number too, 285 of 2850. Nobody can
+ * know which of the two it is from the file alone. The functions of this library end each value
+ * with an LF, so in a file that they wrote, a last line without a break was cut off.
+ *
+ * No value is 0. So a call that nobody has decided is refused, and no cut line is taken in
+ * silence.
+ */
+enum ndjson_last_line_break {
 
   /**
-   * A value.
+   * The last line needs its line break: a file without it is refused with NDJSON_OPEN_LINE, and
+   * the function of the caller doesn't get that line. It is for a file whose writer ends each
+   * line.
    */
-  NDJSON_RECORD,
+  NDJSON_LAST_LINE_BREAK_NEEDED = 1,
 
   /**
-   * The end of the file: every line was read.
+   * A last line without a line break counts as a whole one, as NDJSON allows it.
    */
-  NDJSON_END,
-
-  /**
-   * A refusal; ndjson_reader_error() says why.
-   */
-  NDJSON_FAILURE,
+  NDJSON_LAST_LINE_BREAK_NOT_NEEDED = 2,
 };
 
 /**
- * Reads the values of one open file, one line after another.
+ * Handle one value of a file, for ndjson_read_all().
+ *
+ * The value is valid only while the function runs: the library frees it afterwards, so copy what
+ * is to be kept.
+ *
+ * @param const struct json *value
+ *   The value of the line.
+ * @param size_t line
+ *   The number of the line, from 1.
+ * @param struct ndjson_error *error
+ *   The error of the call, never NULL, with an empty reason before each value. A function that
+ *   refuses the value writes its sentence into the reason: ndjson_refuse_record() does it for a
+ *   text, and snprintf() with sizeof(error->reason) for one with numbers. The line is filled in
+ *   already: the function leaves it out of its sentence.
+ * @param void *context
+ *   What the caller of ndjson_read_all() has given for it. It may be NULL.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_OK to go on. Every other status refuses the value: ndjson_read_all() stops and gives
+ *   NDJSON_CALLBACK_FAILED, with what was written into the reason, or its own sentence when
+ *   nothing was.
  */
-struct ndjson_reader;
+typedef enum ndjson_status (*ndjson_visit_function)(const struct json *value, size_t line, struct ndjson_error *error, void *context);
 
 /**
- * Write one value on one line, and end the line with an LF. A line break in a string or a key
- * is written as \n or \r, so it doesn't end the line. This is section 3.1 of NDJSON, but nobody
- * checks that the strings are UTF-8.
+ * Read a file to its end, and give the value of each line to a function of the caller.
  *
- * To add values to a file that is there, open it with file_extend() of libfile. When the last
- * line of the file has no line break, it gets one first. With fopen(), the new value would be
- * glued to that line, and 12 and 34 become 1234.
+ * It is the one way to read: the library frees each value after the function has seen it, so
+ * nothing is left for the caller to free. Reading stops at the first refusal, and nothing is
+ * printed. When the function has refused a value, the stream stands at the start of the next line.
+ *
+ * A line ends with an LF or a CRLF, and one that isn't JSON is refused, as section 3.2 of NDJSON
+ * says. An empty line is refused too, where it allows to skip it. A byte-order mark at the start
+ * of the file is skipped.
+ *
+ * A stream on which an earlier read or write has failed is refused like a file that can't be
+ * read. A call that is wrong reads nothing.
+ *
+ * @param FILE *stream
+ *   The file, at its start. The caller opens and closes it, and doesn't read from it during the
+ *   call.
+ * @param size_t max_line_size
+ *   The most bytes a line may take. Its line break isn't counted, nor is a byte-order mark at the
+ *   start of the file. NDJSON_NO_LIMIT takes every line, and 0 is refused.
+ * @param enum ndjson_last_line_break last_line_break
+ *   Whether a last line without a line break is refused. Any other value is refused, and nothing
+ *   is read.
+ * @param ndjson_visit_function visit
+ *   Handles each value.
+ * @param void *context
+ *   Handed to visit as it is. It may be NULL.
+ * @param struct ndjson_error *error
+ *   Receives the line and the reason of a refusal: the library's own, or what visit wrote. It may
+ *   be NULL.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_OK when every value was accepted, also for an empty file. NDJSON_WRONG_FORM for a line
+ *   that is empty or isn't one JSON value. NDJSON_OPEN_LINE for a last line without its line
+ *   break, where the call needs one, whatever stands on it: every line before it was given to
+ *   visit. NDJSON_CALLBACK_FAILED when visit refuses a value. NDJSON_TOO_LARGE for a line above
+ *   the limit, and for a value that is nested too deep or has a number that is too large for a
+ *   double. NDJSON_READ_FAILED when the system refuses, with its number, NDJSON_NO_MEMORY, and
+ *   NDJSON_BAD_ARGUMENT for a stream or a function that is NULL, for a stream of wide characters,
+ *   for a limit of 0, and for a value that is no enum ndjson_last_line_break.
+ */
+enum ndjson_status ndjson_read_all(FILE *stream, size_t max_line_size, enum ndjson_last_line_break last_line_break, ndjson_visit_function visit, void *context, struct ndjson_error *error);
+
+/**
+ * Refuse a value with a sentence, in an ndjson_visit_function:
+ * return ndjson_refuse_record(error, "the id is missing").
+ *
+ * @param struct ndjson_error *error
+ *   The error that the function got. With NULL, nothing is written.
+ * @param const char *reason
+ *   The sentence, without the line. One that is too long for the room is cut behind a whole
+ *   character of UTF-8. With NULL, the reason stays as it is.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_CALLBACK_FAILED in every case, for the function to give back.
+ */
+enum ndjson_status ndjson_refuse_record(struct ndjson_error *error, const char *reason);
+
+/**
+ * Write one value on one line of an open stream, and end the line with an LF.
+ *
+ * A line break in a string or a key is written as \n or \r, so it doesn't end the line. This is
+ * section 3.1 of NDJSON, but nobody checks that the strings are UTF-8.
+ *
+ * It is for a program that writes many values to a file of its own. To add one value to a file
+ * that is there, ndjson_add_record() does every step.
+ *
+ * To go on with such a file, open it with file_extend() of libfile. When the last line of the file
+ * has no line break, it gets one first. With fopen(), the new value would be glued to that line,
+ * and 12 and 34 become 1234.
  *
  * After a write that failed, nobody knows how the file ends: with a part of the line, with the
- * whole value and no LF, or even before values of earlier calls, because the stream has a
- * buffer. So the stream takes no value any more. Close it, and open the file with file_extend()
- * to go on: what is there stays on a line of its own. ndjson_read_record() refuses a part of a
+ * whole value and no LF, or even before values of earlier calls, because the stream has a buffer.
+ * So the stream takes no value any more. Close it, and go on with ndjson_add_record() or
+ * file_extend(): what is there stays on a line of its own. ndjson_read_all() refuses a part of a
  * value, but a part of a number is a number too.
  *
  * @param FILE *stream
- *   Where the line goes. The caller opens and closes it. When the disk is full, the error may
- *   show only when the stream is closed, so look at what file_close() or fclose() returns. It has
- *   to be a stream of bytes, as fopen() gives it. One that was set to wide characters takes
- *   nothing: the call returns 1, and errno has no reason then.
+ *   Where the line goes. The caller opens and closes it. When the disk is full, the error may show
+ *   only when the stream is closed, so look at what file_close() or fclose() returns. It has to be
+ *   a stream of bytes, as fopen() gives it. One that was set to wide characters takes nothing.
  * @param const struct json *value
  *   The value.
- *
- * @return int
- *   0 on success. 1 with the reason in errno. It is EINVAL when an argument is NULL, or when
- *   arrays and objects lie deeper inside each other than JSON_MAX_DEPTH levels, and ENOMEM when
- *   there is no memory left for the text. It is EIO when an earlier read or write on the stream
- *   has failed. In these cases nothing is written. When this write fails, it is what the system
- *   said, such as ENOSPC for a full disk, and a part of the line may be there. The system can say
- *   EIO and ENOMEM too, so only EINVAL proves that nothing was written.
- */
-int ndjson_write_record(FILE *stream, const struct json *value);
-
-/**
- * Create a reader over an open file.
- *
- * @param FILE *stream
- *   The file, at its start. The caller opens and closes it. After each value it stands at the
- *   start of the next line.
- * @param size_t max_line_size
- *   The most bytes a line may take, at least 1. Its line break isn't counted, nor is a
- *   byte-order mark at the start of the file.
- *
- * @return struct ndjson_reader*
- *   The reader, which ndjson_reader_destroy() frees. NULL with the reason in errno: EINVAL
- *   when the stream is NULL or the size is 0, and ENOMEM when there is no memory left.
- */
-struct ndjson_reader* ndjson_reader_create(FILE *stream, size_t max_line_size);
-
-/**
- * Read the value on the next line.
- *
- * A line ends with an LF or a CRLF, and one that isn't JSON is refused, as section 3.2 of
- * NDJSON says. An empty line is refused too, where it allows to skip it.
- *
- * A last line without a line break counts as a whole one. When the program that wrote it was
- * stopped inside a number, the part that is there is a number too: 285 of 2850. Only a line
- * break at the end of the file says that the last line is whole.
- *
- * After NDJSON_END or NDJSON_FAILURE, every later call gives the same answer, also when the file
- * has grown. For its new lines, call clearerr() on the stream, and create a new reader. A
- * NULL value_out is a failure like any other, and so is a stream on which an earlier read or
- * write has failed.
- *
- * @param struct ndjson_reader *reader
- *   The reader.
- * @param struct json **value_out
- *   Receives the value, or NULL when there is none. The caller owns it and frees it with
- *   json_destroy(); it stays valid after the reader is gone.
+ * @param struct ndjson_error *error
+ *   Receives the kind and the reason of a refusal, and the system's number for a write that
+ *   failed. It may be NULL.
  *
  * @return enum ndjson_status
- *   NDJSON_RECORD, NDJSON_END or NDJSON_FAILURE, which is also the answer without a reader.
+ *   NDJSON_OK when the stream has taken the line. Nothing is written after NDJSON_BAD_ARGUMENT for
+ *   a pointer that is NULL or a stream of wide characters, NDJSON_NOT_FINITE and NDJSON_TOO_LARGE
+ *   for a value that JSON can't hold, and NDJSON_NO_MEMORY. An array or an object that could not
+ *   take one of its children gives the reason for that, as json_encode() says it.
+ *   NDJSON_WRITE_FAILED when an earlier read or write on the stream has failed, with nothing
+ *   written and no number of the system, or when this write fails, with the number: a part of the
+ *   line may be there then.
  */
-enum ndjson_status ndjson_read_record(struct ndjson_reader *reader, struct json **value_out);
+enum ndjson_status ndjson_write_record(FILE *stream, const struct json *value, struct ndjson_error *error);
 
 /**
- * Tell which line the last value came from.
+ * Add one value to the end of a file, as the only program that adds to it, or create the file.
  *
- * A caller that finds something wrong with a value names its line with it.
+ * It does every step in the order that they need: it opens the file with its lock, or creates it;
+ * it gives a last line without a line break its break first, so that the new value isn't glued to
+ * it; it writes the line, closes the file, and looks at each answer. The lock ends with the call.
  *
- * @param const struct ndjson_reader *reader
- *   The reader.
+ * After a failure, the file is as it was before, and one that the call has created is empty. So no
+ * part of a number is left, 285 of 2850, for the next line to end. file_add_line() of libfile does
+ * all of this, and its header names the rare cases in which a part can stay.
  *
- * @return size_t
- *   The line's number, from 1. After a refusal, the refused line; at the end of the file, its last
- *   line. A call without a place for the value reads no line, so the number stays the one of the
- *   last value. 0 before the first call, and for NULL.
+ * A log that gets a line every second shouldn't wait for the disk each time, and a result that
+ * must not be lost should: the caller says which of the two it is.
+ *
+ * @param const char *path
+ *   The path of the file. Its folder has to be there.
+ * @param const struct json *value
+ *   The value.
+ * @param enum file_sync sync
+ *   Whether to wait until the line is on the disk, as for the calls of libfile. With
+ *   FILE_NOT_SYNCED the system has the line after NDJSON_OK, and a power cut can still lose it.
+ *   Any other value is refused, and nothing is written.
+ * @param struct ndjson_error *error
+ *   Receives the kind and the reason of a refusal, and the system's number for a write that
+ *   failed. It may be NULL.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_OK when the file has the line. NDJSON_IN_USE when another program or thread has the
+ *   lock: a second call a moment later can work. NDJSON_WRITE_FAILED when the system refuses, with
+ *   its number: ENOENT for a folder that isn't there, ENOSPC for a full disk, ENOLCK for a drive
+ *   that gives no locks, EISDIR for a path that leads to a folder, and EINVAL for a pipe or a
+ *   device. NDJSON_BAD_ARGUMENT for a pointer that is NULL or a value that is no enum file_sync,
+ *   NDJSON_NOT_FINITE and NDJSON_TOO_LARGE for a value that JSON can't hold, and NDJSON_NO_MEMORY.
+ *   An array or an object that could not take one of its children gives the reason for that, as
+ *   json_encode() says it. After NDJSON_NAME_NOT_SYNCED, which only FILE_SYNCED and a file that was
+ *   new or empty can give, the line is in the file.
  */
-size_t ndjson_reader_line(const struct ndjson_reader *reader);
-
-/**
- * Tell why the reader refused the file.
- *
- * @param const struct ndjson_reader *reader
- *   The reader.
- *
- * @return const char*
- *   The reason with its line, such as "line 3: it is empty", for the caller to put into a
- *   message of its own; an empty text when nothing was refused. A line that isn't one JSON
- *   value also has the byte where it goes wrong, from 1, such as "line 3, column 14: a comma or
- *   ] is expected here". A byte-order mark isn't counted. A file that can't be read has the
- *   system's reason, such as "line 1: the file can't be read: Is a directory", in the language
- *   that the program has set. Missing memory is "line 2: there is no memory left for the line",
- *   or "line 2: the memory is missing" when the line was read, and its value needs more. Two
- *   reasons have no line: "there is no reader", for NULL, and "there is nowhere to put the
- *   value". The reader owns the text.
- */
-const char* ndjson_reader_error(const struct ndjson_reader *reader);
-
-/**
- * Free a reader. The file stays open, and the values stay the caller's.
- *
- * @param struct ndjson_reader *reader
- *   The reader; NULL does nothing.
- */
-void ndjson_reader_destroy(struct ndjson_reader *reader);
+enum ndjson_status ndjson_add_record(const char *path, const struct json *value, enum file_sync sync, struct ndjson_error *error);
 
 #endif // NDJSON_H
