@@ -50,7 +50,7 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.1.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.0) or later | gives the memory, and lets your program replace where it comes from |
 | [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [6.1.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v6.1.0) or later | builds the values, reads them from a text and writes them as one |
 | [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [4.1.0](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v4.1.0) or later | reads the lines, and adds a line to a file |
 | [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.3.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.3.0) or later | copies and cuts the texts of an error; libjson and libfile need it too |

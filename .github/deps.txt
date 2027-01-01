@@ -1,7 +1,7 @@
 # The libraries this one needs, in dependency order: name, tag, and public or private.
 libnum v2.1.0 public
 libutf8 v1.0.1 public
-liballocator v4.1.0 public
+liballocator v4.2.0 public
 libstr v6.3.0 public
 libfile v4.1.0 public
 libjson v6.1.0 public
