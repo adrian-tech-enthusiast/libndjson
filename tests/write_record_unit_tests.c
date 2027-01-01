@@ -22,7 +22,6 @@
 #include <errno.h>
 #include <math.h>
 #include <stdbool.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -556,7 +555,7 @@ static size_t check_added_value(const struct added_case *test) {
   FILE *stream = NULL;
   wrong_count += (file_open(FILE_NAME, &stream, NULL) != FILE_OK) ? 1 : 0;
   struct answers actual;
-  answers_read(stream, SIZE_MAX, &actual);
+  answers_read(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, &actual);
   wrong_count += answers_compare(&actual, &test->answers);
   wrong_count += (file_close(stream, NULL) != FILE_OK) ? 1 : 0;
   wrong_count += (remove(FILE_NAME) != 0) ? 1 : 0;

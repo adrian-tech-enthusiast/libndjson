@@ -19,7 +19,6 @@
  */
 
 #include <stdbool.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <file_stream.h>
 #include <test_damaged_texts.h>
@@ -40,18 +39,20 @@ static const char whole_text[] = "{\"id\": 1, \"name\": \"Ada Lovelace\"}\n{\"id
  *
  * @param FILE *stream
  *   The file.
+ * @param enum ndjson_last_line_break last_line_break
+ *   Whether the last line needs a line break too.
  * @param const struct answers *expected
  *   The right answers.
  *
  * @return size_t
  *   How many things were wrong.
  */
-static size_t check_file(FILE *stream, const struct answers *expected) {
+static size_t check_file(FILE *stream, enum ndjson_last_line_break last_line_break, const struct answers *expected) {
   if (stream == NULL || fseek(stream, 0, SEEK_SET) != 0) {
     return 1;
   }
   struct answers actual;
-  answers_read(stream, SIZE_MAX, &actual);
+  answers_read(stream, NDJSON_NO_LIMIT, last_line_break, &actual);
   return answers_compare(&actual, expected);
 }
 
@@ -71,8 +72,29 @@ static size_t check_copied_values(FILE *stream, const struct answers *expected) 
   FILE *copy = unit_test_open_text("");
   size_t value_count = answers_copy_values(stream, copy);
   size_t wrong_count = (value_count != expected->last_line) ? 1 : 0;
-  wrong_count += check_file(copy, expected);
+  wrong_count += check_file(copy, NDJSON_LAST_LINE_BREAK_NEEDED, expected);
   wrong_count += (file_close(copy, NULL) != FILE_OK) ? 1 : 0;
+  return wrong_count;
+}
+
+/**
+ * Check one damaged copy, with a last line that needs its line break, or that doesn't.
+ *
+ * @param const struct ndjson_text *text
+ *   The copy.
+ *
+ * @return size_t
+ *   How many things were wrong.
+ */
+static size_t check_damaged_text(const struct ndjson_text *text) {
+  struct answers expected;
+  rules_apply(text, &expected);
+  FILE *stream = unit_test_open_bytes(text->bytes, text->length);
+  size_t wrong_count = check_file(stream, text->last_line_break, &expected);
+  if (expected.status == NDJSON_OK && text->last_line_break == NDJSON_LAST_LINE_BREAK_NEEDED) {
+    wrong_count += check_copied_values(stream, &expected);
+  }
+  wrong_count += (file_close(stream, NULL) != FILE_OK) ? 1 : 0;
   return wrong_count;
 }
 
@@ -91,15 +113,10 @@ static size_t check_copied_values(FILE *stream, const struct answers *expected) 
  */
 static bool is_damaged_copy_read(const char *bytes, size_t length, void *context) {
   (void)context;
-  const struct ndjson_text text = {.bytes = bytes, .length = length, .max_line_size = SIZE_MAX};
-  struct answers expected;
-  rules_apply(&text, &expected);
-  FILE *stream = unit_test_open_bytes(bytes, length);
-  size_t wrong_count = check_file(stream, &expected);
-  if (expected.status == NDJSON_OK) {
-    wrong_count += check_copied_values(stream, &expected);
-  }
-  wrong_count += (file_close(stream, NULL) != FILE_OK) ? 1 : 0;
+  struct ndjson_text text = {.bytes = bytes, .length = length, .max_line_size = NDJSON_NO_LIMIT, .last_line_break = NDJSON_LAST_LINE_BREAK_NOT_NEEDED};
+  size_t wrong_count = check_damaged_text(&text);
+  text.last_line_break = NDJSON_LAST_LINE_BREAK_NEEDED;
+  wrong_count += check_damaged_text(&text);
   return wrong_count == 0;
 }
 

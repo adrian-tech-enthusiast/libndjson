@@ -25,7 +25,6 @@
 
 #include <errno.h>
 #include <stdbool.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -98,7 +97,7 @@ static size_t check_refusal(FILE *stream, const struct lost_file *test) {
   const char *system_reason = strerror(test->error_number);
   (void)snprintf(expected.text, sizeof(expected.text), "line %zu: the file can't be read: %s", test->line, system_reason); // It fits.
   struct answers actual;
-  answers_read(stream, SIZE_MAX, &actual);
+  answers_read(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NOT_NEEDED, &actual);
   size_t wrong_count = answers_compare(&actual, &expected);
   return unit_test_report(SUBJECT, test->name, wrong_count == 0);
 }
@@ -138,7 +137,7 @@ static size_t check_lost_file(void) {
     return unit_test_report("unit_test_open_text()", "a temporary file can't be made", false);
   }
   struct ndjson_error error;
-  enum ndjson_status status = ndjson_read_all(stream, SIZE_MAX, lose_file, stream, &error);
+  enum ndjson_status status = ndjson_read_all(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, lose_file, stream, &error);
   bool is_right = status == NDJSON_READ_FAILED && error.line == 2 && error.system_error == EBADF;
   size_t failure_count = unit_test_report(SUBJECT, "the file can't be read between two lines", is_right);
   char expected[NDJSON_REASON_SIZE];

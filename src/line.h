@@ -21,6 +21,7 @@
 #ifndef LINE_H
 #define LINE_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 /**
@@ -41,6 +42,14 @@ struct text_line {
    * @var size_t length.
    */
   size_t length;
+
+  /**
+   * True when its line break was taken off, and it ended with an LF. Only the last line of a file
+   * can end without one.
+   *
+   * @var bool has_line_feed.
+   */
+  bool has_line_feed;
 };
 
 /**
@@ -65,7 +74,7 @@ void ndjson_internal_line_skip_mark(struct text_line *line);
 
 /**
  * Take the line break off the end of a line: an LF or a CRLF (NDJSON 1.0.0, section 3.2).
- * The last line of a file may have none, and a CR alone at its end goes too.
+ * The last line of a file can have none, and a CR alone at its end goes too.
  *
  * @param struct text_line *line
  *   The line. It has at least one byte, and a zero byte takes the place of its line break.

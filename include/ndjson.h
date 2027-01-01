@@ -41,9 +41,42 @@
 #define NDJSON_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <json_tree.h>
 #include "ndjson_status_codes.h"
+
+/**
+ * The limit that takes a line of every length. A limit of 0 is refused, so this name has to be
+ * written. Then a file without a line break is one line in memory.
+ */
+#define NDJSON_NO_LIMIT SIZE_MAX
+
+/**
+ * Whether the last line of a file needs a line break too.
+ *
+ * A file whose last line has none can be complete, or its writer has stopped in the middle: when
+ * it was stopped inside a number, the part that is there is a number too, 285 of 2850. Nobody can
+ * know which of the two it is from the file alone. The functions of this library end each value
+ * with an LF, so in a file that they wrote, a last line without a break was cut off.
+ *
+ * No value is 0. So a call that nobody has decided is refused, and no cut line is taken in
+ * silence.
+ */
+enum ndjson_last_line_break {
+
+  /**
+   * The last line needs its line break: a file without it is refused with NDJSON_OPEN_LINE, and
+   * the function of the caller doesn't get that line. It is for a file whose writer ends each
+   * line.
+   */
+  NDJSON_LAST_LINE_BREAK_NEEDED = 1,
+
+  /**
+   * A last line without a line break counts as a whole one, as NDJSON allows it.
+   */
+  NDJSON_LAST_LINE_BREAK_NOT_NEEDED = 2,
+};
 
 /**
  * Handle one value of a file, for ndjson_read_all().
@@ -81,10 +114,6 @@ typedef enum ndjson_status (*ndjson_visit_function)(const struct json *value, si
  * says. An empty line is refused too, where it allows to skip it. A byte-order mark at the start
  * of the file is skipped.
  *
- * A last line without a line break counts as a whole one. When the program that wrote it was
- * stopped inside a number, the part that is there is a number too: 285 of 2850. Only a line break
- * at the end of the file says that the last line is whole.
- *
  * A stream on which an earlier read or write has failed is refused like a file that can't be
  * read. A call that is wrong reads nothing.
  *
@@ -93,7 +122,10 @@ typedef enum ndjson_status (*ndjson_visit_function)(const struct json *value, si
  *   call.
  * @param size_t max_line_size
  *   The most bytes a line may take. Its line break isn't counted, nor is a byte-order mark at the
- *   start of the file. SIZE_MAX takes every line, and 0 is refused.
+ *   start of the file. NDJSON_NO_LIMIT takes every line, and 0 is refused.
+ * @param enum ndjson_last_line_break last_line_break
+ *   Whether a last line without a line break is refused. Any other value is refused, and nothing
+ *   is read.
  * @param ndjson_visit_function visit
  *   Handles each value.
  * @param void *context
@@ -104,13 +136,15 @@ typedef enum ndjson_status (*ndjson_visit_function)(const struct json *value, si
  *
  * @return enum ndjson_status
  *   NDJSON_OK when every value was accepted, also for an empty file. NDJSON_WRONG_FORM for a line
- *   that is empty or isn't one JSON value. NDJSON_CALLBACK_FAILED when visit refuses a value.
- *   NDJSON_TOO_LARGE for a line above the limit, and for a value that is nested too deep or has a
- *   number that is too large for a double. NDJSON_READ_FAILED when the system refuses, with its
- *   number, NDJSON_NO_MEMORY, and NDJSON_BAD_ARGUMENT for a stream or a function that is NULL, for
- *   a stream of wide characters, and for a limit of 0.
+ *   that is empty or isn't one JSON value. NDJSON_OPEN_LINE for a last line without its line
+ *   break, where the call needs one, whatever stands on it: every line before it was given to
+ *   visit. NDJSON_CALLBACK_FAILED when visit refuses a value. NDJSON_TOO_LARGE for a line above
+ *   the limit, and for a value that is nested too deep or has a number that is too large for a
+ *   double. NDJSON_READ_FAILED when the system refuses, with its number, NDJSON_NO_MEMORY, and
+ *   NDJSON_BAD_ARGUMENT for a stream or a function that is NULL, for a stream of wide characters,
+ *   for a limit of 0, and for a value that is no enum ndjson_last_line_break.
  */
-enum ndjson_status ndjson_read_all(FILE *stream, size_t max_line_size, ndjson_visit_function visit, void *context, struct ndjson_error *error);
+enum ndjson_status ndjson_read_all(FILE *stream, size_t max_line_size, enum ndjson_last_line_break last_line_break, ndjson_visit_function visit, void *context, struct ndjson_error *error);
 
 /**
  * Refuse a value with a sentence, in an ndjson_visit_function:

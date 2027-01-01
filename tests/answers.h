@@ -92,11 +92,13 @@ void answers_add_value(struct answers *answers, size_t line, const struct json *
  *   The file. Without one, the answer is the refusal that the library gives then.
  * @param size_t max_line_size
  *   The limit for a line.
+ * @param enum ndjson_last_line_break last_line_break
+ *   Whether the last line needs a line break too.
  * @param struct answers *answers
  *   Receives the answers. The function for the values refuses one when there are more than any
  *   test has.
  */
-void answers_read(FILE *stream, size_t max_line_size, struct answers *answers);
+void answers_read(FILE *stream, size_t max_line_size, enum ndjson_last_line_break last_line_break, struct answers *answers);
 
 /**
  * Compare the answers for a file with the right ones, and print both when they differ.

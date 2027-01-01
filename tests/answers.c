@@ -19,7 +19,6 @@
  */
 
 #include <stdbool.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <allocator.h>
@@ -128,11 +127,11 @@ static enum ndjson_status keep_value(const struct json *value, size_t line, stru
 }
 
 /** {@inheritdoc} */
-void answers_read(FILE *stream, size_t max_line_size, struct answers *answers) {
+void answers_read(FILE *stream, size_t max_line_size, enum ndjson_last_line_break last_line_break, struct answers *answers) {
   *answers = (struct answers){.values = ""};
   struct visits visits = {.answers = answers, .count = 0};
   struct ndjson_error error = {.status = NDJSON_OK, .line = 77, .column = 77, .system_error = 77, .reason = "what was there before"};
-  answers->status = ndjson_read_all(stream, max_line_size, keep_value, &visits, &error);
+  answers->status = ndjson_read_all(stream, max_line_size, last_line_break, keep_value, &visits, &error);
   answers->system_error = error.system_error;
   if (error.line != 0) {
     answers->last_line = error.line;
@@ -214,7 +213,6 @@ size_t answers_copy_values(FILE *source, FILE *copy) {
     return 0;
   }
   struct copying copying = {.copy = copy, .count = 0};
-  enum ndjson_status status = ndjson_read_all(source, SIZE_MAX, copy_value, &copying, NULL);
-
+  enum ndjson_status status = ndjson_read_all(source, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, copy_value, &copying, NULL);
   return (status == NDJSON_OK) ? copying.count : 0;
 }

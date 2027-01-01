@@ -137,7 +137,7 @@ static enum allocator_job_result read_long_line(void *context) {
   FILE *stream = unit_test_open_bytes(line, LINE_SIZE - 1);
   struct ndjson_error error;
   size_t value_count = 0;
-  enum ndjson_status status = ndjson_read_all(stream, SIZE_MAX, compare_long_string, &value_count, &error);
+  enum ndjson_status status = ndjson_read_all(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, compare_long_string, &value_count, &error);
   enum file_status close_status = file_close(stream, NULL);
   if (close_status != FILE_OK || error.status != status) {
     return ALLOCATOR_JOB_WRONG;
@@ -320,7 +320,7 @@ static size_t check_refused_line(void) {
   size_t earlier_count = allocator_counter_calls(counter);
   size_t line_count = earlier_count - first_count;
   size_t value_count = 0;
-  enum ndjson_status status = ndjson_read_all(stream, LETTER_COUNT / 10, compare_long_string, &value_count, NULL);
+  enum ndjson_status status = ndjson_read_all(stream, LETTER_COUNT / 10, NDJSON_LAST_LINE_BREAK_NEEDED, compare_long_string, &value_count, NULL);
   size_t request_count = allocator_counter_calls(counter) - earlier_count;
   enum file_status close_status = file_close(stream, NULL);
   bool is_refused = line_status == FILE_LINE_TOO_LONG && status == NDJSON_TOO_LARGE && close_status == FILE_OK;
