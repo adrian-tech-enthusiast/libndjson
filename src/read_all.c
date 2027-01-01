@@ -27,6 +27,7 @@
 #include <file_stream.h>
 #include <json_text.h>
 #include <str.h>
+#include <str_rule_exceptions.h>
 #include <utf8.h>
 #include "../include/ndjson.h"
 #include "error.h"
@@ -138,7 +139,7 @@ static const char* find_wrong_argument(FILE *stream, size_t max_line_size, enum 
  */
 static enum ndjson_status refuse_long_line(const struct reading *reading, size_t line_number) {
   char reason[LONG_LINE_REASON_SIZE];
-  (void)snprintf(reason, sizeof(reason), "it is longer than %zu bytes", reading->max_line_size); // It fits.
+  str_format_text(reason, sizeof(reason), "it is longer than %zu bytes", reading->max_line_size);
   return ndjson_internal_refuse(reading->error, NDJSON_TOO_LARGE, line_number, reason);
 }
 
