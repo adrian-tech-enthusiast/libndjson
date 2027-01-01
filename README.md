@@ -14,6 +14,8 @@ add to a file without reading all of it, and read it back one value at a time. I
 - **One call for a file:** `ndjson_read_all()` gives the value of each line to a function of yours,
   and frees it afterwards. Lines end with an LF or a CRLF, the last one also with nothing, and a
   UTF-8 byte-order mark at the start is dropped.
+- **A last line that was cut off:** each call says whether the last line needs its line break. If it
+  does, a file without it is refused, and no 285 is taken for 2850.
 - **Nothing skipped in silence:** an empty line, a line that isn't one JSON value, a zero byte or a
   line over your limit ends the reading. So does a value that your function refuses.
 - **Errors with their parts:** `struct ndjson_error` has the kind of the refusal, the line, the
@@ -120,10 +122,10 @@ static enum ndjson_status print_city(const struct json *value, size_t line, stru
 }
 
 int main(void) {
-  // A line may take 65,536 bytes.
+  // A line may take 65,536 bytes, and the last one needs its line break too.
   size_t city_count = 0;
   struct ndjson_error error;
-  enum ndjson_status status = ndjson_read_all(stdin, 65536, print_city, &city_count, &error);
+  enum ndjson_status status = ndjson_read_all(stdin, 65536, NDJSON_LAST_LINE_BREAK_NEEDED, print_city, &city_count, &error);
   printf("%zu cities.\n", city_count);
   if (status != NDJSON_OK) {
     char text[NDJSON_ERROR_TEXT_SIZE];
@@ -158,15 +160,18 @@ Error: line 3: it is empty.
   the line in front.
 - **The value is the library's.** It is freed after your function, so copy what you want to keep.
 - **The limit** counts the bytes of a line, without its line break and without a byte-order mark.
-  Pass `SIZE_MAX` for no limit.
+  Pass `NDJSON_NO_LIMIT` for none; 0 is refused.
 - **Files from strangers:** the limit keeps a line without an end from taking all the memory. A
   value with more than 512 levels is refused, whatever the limit.
-- **A file whose writer was stopped:** a last line without a line break counts as a whole one. A
-  part of a value is refused, but a part of a number is a number too: 285 of 2850. Only a line break
-  at the end of the file says that the last line is whole, so look at its last byte when a lost
-  digit matters.
+- **A file whose writer was stopped:** a part of a number is a number too, 285 of 2850. Only a line
+  break at the end of the file says that the last line is whole. So with
+  `NDJSON_LAST_LINE_BREAK_NEEDED`, a file without it ends with `NDJSON_OPEN_LINE` and the reason
+  `line 7: the file ends without a line break, so it can be cut off`. Your function gets the lines
+  before it. Pass `NDJSON_LAST_LINE_BREAK_NOT_NEEDED` for files from programs that leave it out, as
+  NDJSON allows it.
 - **A file that still grows:** to read the lines that came later, call `clearerr()` on the stream,
-  and `ndjson_read_all()` again. It counts its lines from 1.
+  and `ndjson_read_all()` again. It counts its lines from 1. It goes on where the last call ended,
+  so after `NDJSON_OPEN_LINE`, read the file from its start again.
 
 ### Example: add a value to a file
 
@@ -228,7 +233,7 @@ It adds this line, and makes the file when there is none:
   the line, with the whole value and no LF, or even before values of earlier calls, because the
   stream has a buffer. Close it, and open the file with `file_extend()` again: what is there stays
   on a line of its own. `ndjson_read_all()` refuses a part of a value, but a part of a number is a
-  number too.
+  number too, and has a line break now.
 - **Large numbers:** libjson keeps a number as a `double`. Whole numbers up to 2^53
   (9007199254740992) are exact, and a larger one can become its neighbor. So write an id above that
   as a string.

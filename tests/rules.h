@@ -22,6 +22,7 @@
 #define RULES_H
 
 #include <stddef.h>
+#include "../include/ndjson.h"
 #include "answers.h"
 
 /**
@@ -64,6 +65,13 @@ struct ndjson_text {
    * @var size_t max_line_size.
    */
   size_t max_line_size;
+
+  /**
+   * Whether the last line needs a line break too.
+   *
+   * @var enum ndjson_last_line_break last_line_break.
+   */
+  enum ndjson_last_line_break last_line_break;
 };
 
 /**

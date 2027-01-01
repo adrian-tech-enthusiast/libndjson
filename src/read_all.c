@@ -20,6 +20,7 @@
  */
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -57,6 +58,13 @@ struct reading {
   size_t max_line_size;
 
   /**
+   * Whether the last line needs a line break too.
+   *
+   * @var enum ndjson_last_line_break last_line_break.
+   */
+  enum ndjson_last_line_break last_line_break;
+
+  /**
    * Handles each value.
    *
    * @var ndjson_visit_function visit.
@@ -92,13 +100,15 @@ struct reading {
  *   The file.
  * @param size_t max_line_size
  *   The limit.
+ * @param enum ndjson_last_line_break last_line_break
+ *   Whether the last line needs a line break too.
  * @param ndjson_visit_function visit
  *   The function for each value.
  *
  * @return const char*
  *   What is wrong with the first one; NULL when all are fine.
  */
-static const char* find_wrong_argument(FILE *stream, size_t max_line_size, ndjson_visit_function visit) {
+static const char* find_wrong_argument(FILE *stream, size_t max_line_size, enum ndjson_last_line_break last_line_break, ndjson_visit_function visit) {
   if (stream == NULL) {
     return "the stream is NULL";
   }
@@ -108,6 +118,9 @@ static const char* find_wrong_argument(FILE *stream, size_t max_line_size, ndjso
   }
   if (max_line_size == 0) {
     return "the limit is 0";
+  }
+  if (last_line_break != NDJSON_LAST_LINE_BREAK_NEEDED && last_line_break != NDJSON_LAST_LINE_BREAK_NOT_NEEDED) {
+    return "the rule for the last line break is unknown";
   }
   return (visit == NULL) ? "the function for the values is NULL" : NULL;
 }
@@ -224,6 +237,9 @@ static enum ndjson_status visit_line(const struct reading *reading, struct text_
   if (line->length > reading->max_line_size) {
     return refuse_long_line(reading, reading->line_number);
   }
+  if (!line->has_line_feed && reading->last_line_break == NDJSON_LAST_LINE_BREAK_NEEDED) {
+    return ndjson_internal_refuse(reading->error, NDJSON_OPEN_LINE, reading->line_number, "the file ends without a line break, so it can be cut off");
+  }
   if (line->length == 0) {
     // Section 3.2 would allow to skip it. But an empty line can be a lost value.
     return ndjson_internal_refuse(reading->error, NDJSON_WRONG_FORM, reading->line_number, "it is empty");
@@ -273,7 +289,7 @@ static enum ndjson_status take_line(struct reading *reading, struct text_line li
  */
 static enum ndjson_status read_lines(struct reading *reading) {
   size_t most_bytes = ndjson_internal_line_find_most_bytes(reading->max_line_size);
-  struct text_line line = {.bytes = NULL, .length = 0};
+  struct text_line line = {.bytes = NULL, .length = 0, .has_line_feed = false};
   int system_error = 0;
   enum file_line_status found = file_read_line(reading->stream, most_bytes, &line.bytes, &line.length, &system_error);
   while (found == FILE_LINE) {
@@ -292,15 +308,15 @@ static enum ndjson_status read_lines(struct reading *reading) {
 }
 
 /** {@inheritdoc} */
-enum ndjson_status ndjson_read_all(FILE *stream, size_t max_line_size, ndjson_visit_function visit, void *context, struct ndjson_error *error) {
-  const char *wrong_argument = find_wrong_argument(stream, max_line_size, visit);
+enum ndjson_status ndjson_read_all(FILE *stream, size_t max_line_size, enum ndjson_last_line_break last_line_break, ndjson_visit_function visit, void *context, struct ndjson_error *error) {
+  const char *wrong_argument = find_wrong_argument(stream, max_line_size, last_line_break, visit);
   if (wrong_argument != NULL) {
     return ndjson_internal_refuse(error, NDJSON_BAD_ARGUMENT, 0, wrong_argument);
   }
 
   // The function of the caller always gets an error that it can fill.
   struct ndjson_error own_error;
-  struct reading reading = {.stream = stream, .max_line_size = max_line_size, .visit = visit, .context = context, .line_number = 0};
+  struct reading reading = {.stream = stream, .max_line_size = max_line_size, .last_line_break = last_line_break, .visit = visit, .context = context, .line_number = 0};
   reading.error = (error != NULL) ? error : &own_error;
   return read_lines(&reading);
 }

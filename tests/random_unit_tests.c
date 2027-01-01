@@ -65,7 +65,7 @@
 
 /**
  * The fewest random texts that must be read to their end, and that must be refused: less would
- * mean that they test only one side.
+ * mean that they test only one side. As many must have an open last line.
  */
 #define FEWEST_TEXTS 5000
 
@@ -167,34 +167,36 @@ static struct ndjson_text make_text(struct prng *prng, char *bytes) {
     memcpy(bytes, BYTE_ORDER_MARK, BYTE_ORDER_MARK_LENGTH);
   }
   size_t limit = (size_t)prng_next_below(prng, 2 * LARGEST_LIMIT) + 1;
-  return (struct ndjson_text){.bytes = bytes, .length = length, .max_line_size = (limit > LARGEST_LIMIT) ? SIZE_MAX : limit};
+  return (struct ndjson_text){.bytes = bytes, .length = length, .max_line_size = (limit > LARGEST_LIMIT) ? NDJSON_NO_LIMIT : limit, .last_line_break = NDJSON_LAST_LINE_BREAK_NOT_NEEDED};
 }
 
 /**
  * Read a random text, and compare the answers with the rules.
  *
- * @param struct prng *prng
- *   The generator.
+ * @param const struct ndjson_text *text
+ *   The text.
  * @param struct answers *answers
  *   Receives the answers.
  *
  * @return size_t
  *   0 when they are right; otherwise 1.
  */
-static size_t check_random_text(struct prng *prng, struct answers *answers) {
-  char bytes[MOST_BYTES];
-  const struct ndjson_text text = make_text(prng, bytes);
+static size_t check_random_text(const struct ndjson_text *text, struct answers *answers) {
   struct answers expected;
-  rules_apply(&text, &expected);
-  FILE *stream = fmemopen(bytes, text.length, "r");
-  answers_read(stream, text.max_line_size, answers);
+  rules_apply(text, &expected);
+
+  // fmemopen() wants bytes that could be written too.
+  char bytes[MOST_BYTES];
+  memcpy(bytes, text->bytes, text->length);
+  FILE *stream = fmemopen(bytes, text->length, "r");
+  answers_read(stream, text->max_line_size, text->last_line_break, answers);
   enum file_status close_status = file_close(stream, NULL);
   size_t wrong_count = answers_compare(answers, &expected);
   return (wrong_count > 0 || close_status != FILE_OK) ? 1 : 0;
 }
 
 /**
- * Read random texts.
+ * Read random texts, each one without and with the rule that its last line needs a line break.
  *
  * @return size_t
  *   The number of checks that failed.
@@ -204,15 +206,21 @@ static size_t check_texts(void) {
   size_t wrong_count = 0;
   size_t read_count = 0;
   size_t refused_count = 0;
+  size_t open_count = 0;
   for (int i = 0; i < TEXT_COUNT; i++) {
+    char bytes[MOST_BYTES];
+    struct ndjson_text text = make_text(&prng, bytes);
     struct answers answers;
-    wrong_count += check_random_text(&prng, &answers);
+    wrong_count += check_random_text(&text, &answers);
     read_count += (answers.status == NDJSON_OK) ? 1 : 0;
     refused_count += (answers.status != NDJSON_OK) ? 1 : 0;
+    text.last_line_break = NDJSON_LAST_LINE_BREAK_NEEDED;
+    wrong_count += check_random_text(&text, &answers);
+    open_count += (answers.status == NDJSON_OPEN_LINE) ? 1 : 0;
   }
-  printf("Of %d random texts, %zu are read and %zu are refused.\n", TEXT_COUNT, read_count, refused_count);
+  printf("Of %d random texts, %zu are read and %zu are refused. %zu have an open last line that is refused.\n", TEXT_COUNT, read_count, refused_count, open_count);
   size_t failure_count = unit_test_report("ndjson_read_all()", "random texts, as the rules say", wrong_count == 0);
-  bool is_both_sided = read_count >= FEWEST_TEXTS && refused_count >= FEWEST_TEXTS;
+  bool is_both_sided = read_count >= FEWEST_TEXTS && refused_count >= FEWEST_TEXTS && open_count >= FEWEST_TEXTS;
   return failure_count + unit_test_report("ndjson_read_all()", "enough random texts of each kind", is_both_sided);
 }
 

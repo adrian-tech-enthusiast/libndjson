@@ -44,6 +44,11 @@
 #define TEXT_SIZE 64
 
 /**
+ * The room for the name of a check.
+ */
+#define NAME_SIZE 48
+
+/**
  * The letters of the longest string that is read: more than twice the room for the first bytes
  * of a line, so that some lines fill their room to the last byte.
  */
@@ -193,46 +198,46 @@ struct text_case {
  * The texts, which hold every rule of the format.
  */
 static const struct text_case text_cases[] = {
-  {SIZE_MAX, "LF", "{\"id\": 7}\n[1, 2]\n", "1:{\"id\":7} 2:[1,2]", 2, ""},
-  {SIZE_MAX, "CRLF", "{\"id\": 7}\r\n[1, 2]\r\n", "1:{\"id\":7} 2:[1,2]", 2, ""},
-  {SIZE_MAX, "LF and CRLF in one file", "1\r\n2\n3\r\n", "1:1 2:2 3:3", 3, ""},
-  {SIZE_MAX, "no line break at the end", "1\n[2]", "1:1 2:[2]", 2, ""},
-  {SIZE_MAX, "a CR as the last byte", "1\n2\r", "1:1 2:2", 2, ""},
-  {SIZE_MAX, "an empty file", "", "", 0, ""},
-  {SIZE_MAX, "each type that has no parts", "\"a b\"\n-2.5\ntrue\nfalse\nnull\n", "1:\"a b\" 2:-2.5 3:true 4:false 5:null", 5, ""},
-  {SIZE_MAX, "empty values", "{}\n[]\n\"\"\n", "1:{} 2:[] 3:\"\"", 3, ""},
-  {SIZE_MAX, "values inside one another", "{\"a\":[{\"b\":[]},null]}\n", "1:{\"a\":[{\"b\":[]},null]}", 1, ""},
-  {SIZE_MAX, "spaces and tabs around a value", " \t[ 1 , 2 ] \t\r\n", "1:[1,2]", 1, ""},
-  {SIZE_MAX, "letters above 127", "\"caf\xC3\xA9 \xE2\x82\xAC\"\n", "1:\"caf\xC3\xA9 \xE2\x82\xAC\"", 1, ""},
-  {SIZE_MAX, "a byte-order mark alone", "\xEF\xBB\xBF", "", 0, ""},
-  {SIZE_MAX, "a byte-order mark before a value", "\xEF\xBB\xBF" "1\n2\n", "1:1 2:2", 2, ""},
+  {NDJSON_NO_LIMIT, "LF", "{\"id\": 7}\n[1, 2]\n", "1:{\"id\":7} 2:[1,2]", 2, ""},
+  {NDJSON_NO_LIMIT, "CRLF", "{\"id\": 7}\r\n[1, 2]\r\n", "1:{\"id\":7} 2:[1,2]", 2, ""},
+  {NDJSON_NO_LIMIT, "LF and CRLF in one file", "1\r\n2\n3\r\n", "1:1 2:2 3:3", 3, ""},
+  {NDJSON_NO_LIMIT, "no line break at the end", "1\n[2]", "1:1 2:[2]", 2, ""},
+  {NDJSON_NO_LIMIT, "a CR as the last byte", "1\n2\r", "1:1 2:2", 2, ""},
+  {NDJSON_NO_LIMIT, "an empty file", "", "", 0, ""},
+  {NDJSON_NO_LIMIT, "each type that has no parts", "\"a b\"\n-2.5\ntrue\nfalse\nnull\n", "1:\"a b\" 2:-2.5 3:true 4:false 5:null", 5, ""},
+  {NDJSON_NO_LIMIT, "empty values", "{}\n[]\n\"\"\n", "1:{} 2:[] 3:\"\"", 3, ""},
+  {NDJSON_NO_LIMIT, "values inside one another", "{\"a\":[{\"b\":[]},null]}\n", "1:{\"a\":[{\"b\":[]},null]}", 1, ""},
+  {NDJSON_NO_LIMIT, "spaces and tabs around a value", " \t[ 1 , 2 ] \t\r\n", "1:[1,2]", 1, ""},
+  {NDJSON_NO_LIMIT, "letters above 127", "\"caf\xC3\xA9 \xE2\x82\xAC\"\n", "1:\"caf\xC3\xA9 \xE2\x82\xAC\"", 1, ""},
+  {NDJSON_NO_LIMIT, "a byte-order mark alone", "\xEF\xBB\xBF", "", 0, ""},
+  {NDJSON_NO_LIMIT, "a byte-order mark before a value", "\xEF\xBB\xBF" "1\n2\n", "1:1 2:2", 2, ""},
 
-  {SIZE_MAX, "an empty line alone", "\n", "", 1, "line 1: it is empty"},
-  {SIZE_MAX, "a CR after a byte-order mark", "\xEF\xBB\xBF\r", "", 1, "line 1: it is empty"},
-  {SIZE_MAX, "a byte-order mark on the second line", "1\n\xEF\xBB\xBF" "2\n", "1:1", 2, "line 2, column 1: a byte order mark stands before the JSON text"},
-  {SIZE_MAX, "two byte-order marks", "\xEF\xBB\xBF\xEF\xBB\xBF" "1\n", "", 1, "line 1, column 1: a byte order mark stands before the JSON text"},
-  {SIZE_MAX, "a part of a byte-order mark", "\xEF\xBB", "", 1, "line 1, column 1: a value is expected here"},
-  {SIZE_MAX, "a part of a byte-order mark before a value", "\xEF\xBB" "1\n", "", 1, "line 1, column 1: a value is expected here"},
-  {SIZE_MAX, "an empty line that ends with a CRLF", "1\r\n\r\n2\r\n", "1:1", 2, "line 2: it is empty"},
-  {SIZE_MAX, "an empty line between two values", "1\n\n2\n", "1:1", 2, "line 2: it is empty"},
-  {SIZE_MAX, "an empty line at the end", "1\n2\n\n", "1:1 2:2", 3, "line 3: it is empty"},
-  {SIZE_MAX, "a CR alone on the last line", "1\n\r", "1:1", 2, "line 2: it is empty"},
-  {SIZE_MAX, "a line of one CR", "1\n\r\r\n", "1:1", 2, "line 2, column 2: a value is expected here"},
-  {SIZE_MAX, "an empty line after a byte-order mark", "\xEF\xBB\xBF\n1\n", "", 1, "line 1: it is empty"},
-  {SIZE_MAX, "a zero byte before a value", "1\n@2\n", "1:1", 2, "line 2, column 1: JSON has no zero byte"},
-  {SIZE_MAX, "a zero byte after a value", "1\n2@\n3\n", "1:1", 2, "line 2, column 2: JSON has no zero byte"},
-  {SIZE_MAX, "a zero byte in a string", "\"a@b\"\n", "", 1, "line 1, column 3: JSON has no zero byte"},
-  {SIZE_MAX, "a zero byte after a byte-order mark", "\xEF\xBB\xBF" "[1,@2]\n", "", 1, "line 1, column 4: JSON has no zero byte"},
-  {SIZE_MAX, "two zero bytes behind something that isn't JSON", "yes@@\n", "", 1, "line 1, column 4: JSON has no zero byte"},
-  {SIZE_MAX, "a zero byte alone, and no line break", "@", "", 1, "line 1, column 1: JSON has no zero byte"},
-  {SIZE_MAX, "a line of spaces", "1\n  \n", "1:1", 2, "line 2, column 3: a value is expected here"},
-  {SIZE_MAX, "two values on one line", "1\n2 3\n4\n", "1:1", 2, "line 2, column 3: nothing may follow the value"},
-  {SIZE_MAX, "two objects without a space", "{}{}\n", "", 1, "line 1, column 3: nothing may follow the value"},
-  {SIZE_MAX, "a value on two lines", "[1,\n2]\n", "", 1, "line 1, column 4: a value is expected here"},
-  {SIZE_MAX, "a last line that was cut short", "[1]\n[2,", "1:[1]", 2, "line 2, column 4: a value is expected here"},
-  {SIZE_MAX, "a missing comma behind a byte-order mark", "\xEF\xBB\xBF" "[1 2]\n", "", 1, "line 1, column 4: a comma or ] is expected here"},
-  {SIZE_MAX, "a string that never closes", "1\n\"ab\n", "1:1", 2, "line 2, column 1: this string never closes"},
-  {SIZE_MAX, "a word that isn't JSON", "true\nyes\n", "1:true", 2, "line 2, column 1: a value is expected here"},
+  {NDJSON_NO_LIMIT, "an empty line alone", "\n", "", 1, "line 1: it is empty"},
+  {NDJSON_NO_LIMIT, "a CR after a byte-order mark", "\xEF\xBB\xBF\r", "", 1, "line 1: it is empty"},
+  {NDJSON_NO_LIMIT, "a byte-order mark on the second line", "1\n\xEF\xBB\xBF" "2\n", "1:1", 2, "line 2, column 1: a byte order mark stands before the JSON text"},
+  {NDJSON_NO_LIMIT, "two byte-order marks", "\xEF\xBB\xBF\xEF\xBB\xBF" "1\n", "", 1, "line 1, column 1: a byte order mark stands before the JSON text"},
+  {NDJSON_NO_LIMIT, "a part of a byte-order mark", "\xEF\xBB", "", 1, "line 1, column 1: a value is expected here"},
+  {NDJSON_NO_LIMIT, "a part of a byte-order mark before a value", "\xEF\xBB" "1\n", "", 1, "line 1, column 1: a value is expected here"},
+  {NDJSON_NO_LIMIT, "an empty line that ends with a CRLF", "1\r\n\r\n2\r\n", "1:1", 2, "line 2: it is empty"},
+  {NDJSON_NO_LIMIT, "an empty line between two values", "1\n\n2\n", "1:1", 2, "line 2: it is empty"},
+  {NDJSON_NO_LIMIT, "an empty line at the end", "1\n2\n\n", "1:1 2:2", 3, "line 3: it is empty"},
+  {NDJSON_NO_LIMIT, "a CR alone on the last line", "1\n\r", "1:1", 2, "line 2: it is empty"},
+  {NDJSON_NO_LIMIT, "a line of one CR", "1\n\r\r\n", "1:1", 2, "line 2, column 2: a value is expected here"},
+  {NDJSON_NO_LIMIT, "an empty line after a byte-order mark", "\xEF\xBB\xBF\n1\n", "", 1, "line 1: it is empty"},
+  {NDJSON_NO_LIMIT, "a zero byte before a value", "1\n@2\n", "1:1", 2, "line 2, column 1: JSON has no zero byte"},
+  {NDJSON_NO_LIMIT, "a zero byte after a value", "1\n2@\n3\n", "1:1", 2, "line 2, column 2: JSON has no zero byte"},
+  {NDJSON_NO_LIMIT, "a zero byte in a string", "\"a@b\"\n", "", 1, "line 1, column 3: JSON has no zero byte"},
+  {NDJSON_NO_LIMIT, "a zero byte after a byte-order mark", "\xEF\xBB\xBF" "[1,@2]\n", "", 1, "line 1, column 4: JSON has no zero byte"},
+  {NDJSON_NO_LIMIT, "two zero bytes behind something that isn't JSON", "yes@@\n", "", 1, "line 1, column 4: JSON has no zero byte"},
+  {NDJSON_NO_LIMIT, "a zero byte alone, and no line break", "@", "", 1, "line 1, column 1: JSON has no zero byte"},
+  {NDJSON_NO_LIMIT, "a line of spaces", "1\n  \n", "1:1", 2, "line 2, column 3: a value is expected here"},
+  {NDJSON_NO_LIMIT, "two values on one line", "1\n2 3\n4\n", "1:1", 2, "line 2, column 3: nothing may follow the value"},
+  {NDJSON_NO_LIMIT, "two objects without a space", "{}{}\n", "", 1, "line 1, column 3: nothing may follow the value"},
+  {NDJSON_NO_LIMIT, "a value on two lines", "[1,\n2]\n", "", 1, "line 1, column 4: a value is expected here"},
+  {NDJSON_NO_LIMIT, "a last line that was cut short", "[1]\n[2,", "1:[1]", 2, "line 2, column 4: a value is expected here"},
+  {NDJSON_NO_LIMIT, "a missing comma behind a byte-order mark", "\xEF\xBB\xBF" "[1 2]\n", "", 1, "line 1, column 4: a comma or ] is expected here"},
+  {NDJSON_NO_LIMIT, "a string that never closes", "1\n\"ab\n", "1:1", 2, "line 2, column 1: this string never closes"},
+  {NDJSON_NO_LIMIT, "a word that isn't JSON", "true\nyes\n", "1:true", 2, "line 2, column 1: a value is expected here"},
 };
 
 /**
@@ -262,9 +267,33 @@ static const struct text_case limit_cases[] = {
 };
 
 /**
+ * Texts whose last line has to have its line break, or that have no line at all.
+ */
+static const struct text_case needed_cases[] = {
+  {NDJSON_NO_LIMIT, "each line has its LF", "1\n2850\n", "1:1 2:2850", 2, ""},
+  {NDJSON_NO_LIMIT, "each line has its CRLF", "1\r\n2850\r\n", "1:1 2:2850", 2, ""},
+  {NDJSON_NO_LIMIT, "an empty file has no open line", "", "", 0, ""},
+  {NDJSON_NO_LIMIT, "a byte-order mark alone is no open line", "\xEF\xBB\xBF", "", 0, ""},
+  {NDJSON_NO_LIMIT, "a number that was cut off", "1\n285", "1:1", 2, "line 2: the file ends without a line break, so it can be cut off"},
+  {NDJSON_NO_LIMIT, "the only line is open", "2850", "", 1, "line 1: the file ends without a line break, so it can be cut off"},
+  {NDJSON_NO_LIMIT, "the only line is open, after a byte-order mark", "\xEF\xBB\xBF" "2850", "", 1, "line 1: the file ends without a line break, so it can be cut off"},
+  {NDJSON_NO_LIMIT, "a CRLF that was cut in the middle", "1\r\n2850\r", "1:1", 2, "line 2: the file ends without a line break, so it can be cut off"},
+  {NDJSON_NO_LIMIT, "an object that was cut off is an open line first", "1\n{\"id\":28", "1:1", 2, "line 2: the file ends without a line break, so it can be cut off"},
+  {NDJSON_NO_LIMIT, "a zero byte on an open line", "1\n@", "1:1", 2, "line 2: the file ends without a line break, so it can be cut off"},
+  {NDJSON_NO_LIMIT, "a CR alone is an open line", "1\n\r", "1:1", 2, "line 2: the file ends without a line break, so it can be cut off"},
+  {4, "an open line of exactly the limit", "1\n2850", "1:1", 2, "line 2: the file ends without a line break, so it can be cut off"},
+};
+
+/**
+ * Two mistakes that are found before the open line behind them, or on it.
+ */
+static const struct text_case long_open_case = {3, "an open line over the limit is too long first", "1\n2850", "1:1", 2, "line 2: it is longer than 3 bytes"};
+static const struct text_case earlier_case = {NDJSON_NO_LIMIT, "an empty line before an open one", "1\n\n285", "1:1", 2, "line 2: it is empty"};
+
+/**
  * A line in the right form, with a number that no double holds.
  */
-static const struct text_case large_number_case = {SIZE_MAX, "a number above the largest double", "1\n[1e999]\n", "1:1", 2, "line 2, column 2: the number is too large for a double"};
+static const struct text_case large_number_case = {NDJSON_NO_LIMIT, "a number above the largest double", "1\n[1e999]\n", "1:1", 2, "line 2, column 2: the number is too large for a double"};
 
 /**
  * Read a text of the tables.
@@ -275,13 +304,15 @@ static const struct text_case large_number_case = {SIZE_MAX, "a number above the
  *   The text, and what it gives.
  * @param enum ndjson_status refusal
  *   The status when the text is refused.
+ * @param enum ndjson_last_line_break rule
+ *   Whether the last line needs a line break too.
  * @param open_text_function open_text
  *   Opens the stream to read from.
  *
  * @return size_t
  *   The number of checks that failed: 0 or 1.
  */
-static size_t check_text(const char *subject, const struct text_case *test, enum ndjson_status refusal, open_text_function open_text) {
+static size_t check_text(const char *subject, const struct text_case *test, enum ndjson_status refusal, enum ndjson_last_line_break rule, open_text_function open_text) {
   char bytes[TEXT_SIZE];
   size_t length = strlen(test->text);
   for (size_t i = 0; i < length; i++) {
@@ -292,7 +323,7 @@ static size_t check_text(const char *subject, const struct text_case *test, enum
   (void)snprintf(expected.text, sizeof(expected.text), "%s", test->error); // It is as large as the library's own.
   FILE *stream = open_text(bytes, length);
   struct answers actual;
-  answers_read(stream, test->max_line_size, &actual);
+  answers_read(stream, test->max_line_size, rule, &actual);
   size_t wrong_count = answers_compare(&actual, &expected);
   wrong_count += (file_close(stream, NULL) != FILE_OK) ? 1 : 0;
   return unit_test_report(subject, test->name, wrong_count == 0);
@@ -307,14 +338,30 @@ static size_t check_text(const char *subject, const struct text_case *test, enum
 static size_t check_texts(void) {
   size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(text_cases) / sizeof(text_cases[0]); i++) {
-    failure_count += check_text("a file", &text_cases[i], NDJSON_WRONG_FORM, unit_test_open_bytes);
-    failure_count += check_text("a pipe", &text_cases[i], NDJSON_WRONG_FORM, unit_test_open_pipe_bytes);
+    failure_count += check_text("a file", &text_cases[i], NDJSON_WRONG_FORM, NDJSON_LAST_LINE_BREAK_NOT_NEEDED, unit_test_open_bytes);
+    failure_count += check_text("a pipe", &text_cases[i], NDJSON_WRONG_FORM, NDJSON_LAST_LINE_BREAK_NOT_NEEDED, unit_test_open_pipe_bytes);
   }
   for (size_t i = 0; i < sizeof(limit_cases) / sizeof(limit_cases[0]); i++) {
-    failure_count += check_text("a file, and a limit", &limit_cases[i], NDJSON_TOO_LARGE, unit_test_open_bytes);
-    failure_count += check_text("a pipe, and a limit", &limit_cases[i], NDJSON_TOO_LARGE, unit_test_open_pipe_bytes);
+    failure_count += check_text("a file, and a limit", &limit_cases[i], NDJSON_TOO_LARGE, NDJSON_LAST_LINE_BREAK_NOT_NEEDED, unit_test_open_bytes);
+    failure_count += check_text("a pipe, and a limit", &limit_cases[i], NDJSON_TOO_LARGE, NDJSON_LAST_LINE_BREAK_NOT_NEEDED, unit_test_open_pipe_bytes);
   }
-  return failure_count + check_text("a file", &large_number_case, NDJSON_TOO_LARGE, unit_test_open_bytes);
+  return failure_count + check_text("a file", &large_number_case, NDJSON_TOO_LARGE, NDJSON_LAST_LINE_BREAK_NEEDED, unit_test_open_bytes);
+}
+
+/**
+ * Read each text whose last line needs its line break.
+ *
+ * @return size_t
+ *   The number of checks that failed.
+ */
+static size_t check_needed_breaks(void) {
+  size_t failure_count = 0;
+  for (size_t i = 0; i < sizeof(needed_cases) / sizeof(needed_cases[0]); i++) {
+    failure_count += check_text("a file", &needed_cases[i], NDJSON_OPEN_LINE, NDJSON_LAST_LINE_BREAK_NEEDED, unit_test_open_bytes);
+    failure_count += check_text("a pipe", &needed_cases[i], NDJSON_OPEN_LINE, NDJSON_LAST_LINE_BREAK_NEEDED, unit_test_open_pipe_bytes);
+  }
+  failure_count += check_text("a file", &long_open_case, NDJSON_TOO_LARGE, NDJSON_LAST_LINE_BREAK_NEEDED, unit_test_open_bytes);
+  return failure_count + check_text("a file", &earlier_case, NDJSON_WRONG_FORM, NDJSON_LAST_LINE_BREAK_NEEDED, unit_test_open_bytes);
 }
 
 /**
@@ -330,7 +377,7 @@ static size_t check_deep_value(void) {
   line[DEEP_LINE_SIZE - 1] = '\n';
   FILE *stream = unit_test_open_bytes(line, sizeof(line));
   struct answers actual;
-  answers_read(stream, SIZE_MAX, &actual);
+  answers_read(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, &actual);
   static const struct answers expected = {.status = NDJSON_TOO_LARGE, .last_line = 1, .text = "line 1, column 513: arrays and objects lie too deep inside each other"};
   size_t wrong_count = answers_compare(&actual, &expected);
   wrong_count += (file_close(stream, NULL) != FILE_OK) ? 1 : 0;
@@ -468,7 +515,7 @@ static size_t check_visits(void) {
     FILE *stream = unit_test_open_text("1\n[2]\n3\n");
     size_t call_count = 0;
     struct ndjson_error error;
-    enum ndjson_status status = ndjson_read_all(stream, SIZE_MAX, test->visit, &call_count, &error);
+    enum ndjson_status status = ndjson_read_all(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, test->visit, &call_count, &error);
     enum ndjson_status expected_status = (test->text[0] == '\0') ? NDJSON_OK : NDJSON_CALLBACK_FAILED;
     bool is_status_right = status == expected_status && error.status == expected_status && error.system_error == 0;
     char text[NDJSON_ERROR_TEXT_SIZE];
@@ -541,19 +588,19 @@ static size_t check_long_reasons(void) {
   char expected[NDJSON_REASON_SIZE + 2];
   memset(expected, 'x', sizeof(expected));
   expected[NDJSON_REASON_SIZE - 1] = '\0';
-  enum ndjson_status status = ndjson_read_all(stream, SIZE_MAX, fill_whole_reason, NULL, &error);
+  enum ndjson_status status = ndjson_read_all(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, fill_whole_reason, NULL, &error);
   bool is_right = status == NDJSON_CALLBACK_FAILED && strcmp(error.reason, expected) == 0;
   size_t failure_count = unit_test_report(SUBJECT, "a reason without a zero byte gets one at its end", is_right);
 
   // snprintf() cuts this one between the two bytes of its last letter.
   memcpy(expected + NDJSON_REASON_SIZE - 2, "\xC3\xA9", 3);
-  status = ndjson_read_all(stream, SIZE_MAX, refuse_with_context, expected, &error);
+  status = ndjson_read_all(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, refuse_with_context, expected, &error);
   expected[NDJSON_REASON_SIZE - 2] = '\0';
   is_right = status == NDJSON_CALLBACK_FAILED && strcmp(error.reason, expected) == 0;
   failure_count += unit_test_report(SUBJECT, "a reason that was cut ends behind a whole letter", is_right);
 
   // The function gets an error also when the caller of the library has none.
-  status = ndjson_read_all(stream, SIZE_MAX, fill_whole_reason, NULL, NULL);
+  status = ndjson_read_all(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, fill_whole_reason, NULL, NULL);
   enum file_status close_status = file_close(stream, NULL);
   return failure_count + unit_test_report(SUBJECT, "without an error, the function for the values gets one all the same", status == NDJSON_CALLBACK_FAILED && close_status == FILE_OK);
 }
@@ -565,6 +612,8 @@ static size_t check_long_reasons(void) {
  *   The stream, at the start of a file with a value; or NULL.
  * @param size_t max_line_size
  *   The limit.
+ * @param enum ndjson_last_line_break last_line_break
+ *   Whether the last line needs a line break too, or a value that says neither.
  * @param ndjson_visit_function visit
  *   The function for the values, or NULL.
  * @param const char *reason
@@ -573,14 +622,40 @@ static size_t check_long_reasons(void) {
  * @return size_t
  *   The number of checks that failed: 0 or 1.
  */
-static size_t check_wrong_call(FILE *stream, size_t max_line_size, ndjson_visit_function visit, const char *reason) {
+static size_t check_wrong_call(FILE *stream, size_t max_line_size, enum ndjson_last_line_break last_line_break, ndjson_visit_function visit, const char *reason) {
   size_t call_count = 0;
   struct ndjson_error error;
-  enum ndjson_status status = ndjson_read_all(stream, max_line_size, visit, &call_count, &error);
-  enum ndjson_status status_alone = ndjson_read_all(stream, max_line_size, visit, &call_count, NULL);
+  enum ndjson_status status = ndjson_read_all(stream, max_line_size, last_line_break, visit, &call_count, &error);
+  enum ndjson_status status_alone = ndjson_read_all(stream, max_line_size, last_line_break, visit, &call_count, NULL);
   bool is_status_right = status == NDJSON_BAD_ARGUMENT && error.status == status && status_alone == status;
   bool is_reason_right = strcmp(error.reason, reason) == 0 && error.line == 0 && error.column == 0;
   return unit_test_report(SUBJECT, reason, is_status_right && is_reason_right && call_count == 0);
+}
+
+/**
+ * Check the calls that don't say whether the last line needs its line break.
+ *
+ * @param FILE *stream
+ *   The stream, at the start of a file with a value.
+ *
+ * @return size_t
+ *   The number of checks that failed.
+ */
+static size_t check_unknown_rules(FILE *stream) {
+  // 0 is what nobody has set, 3 the number behind the last one, and -1 is below them all.
+  static const int numbers[] = {0, 3, -1};
+  size_t failure_count = 0;
+  for (size_t i = 0; i < sizeof(numbers) / sizeof(numbers[0]); i++) {
+    size_t call_count = 0;
+    struct ndjson_error error;
+    enum ndjson_status status = ndjson_read_all(stream, 1, (enum ndjson_last_line_break)numbers[i], take_value, &call_count, &error);
+    char name[NAME_SIZE];
+    (void)snprintf(name, sizeof(name), "the reason for the rule %d", numbers[i]); // It fits.
+    failure_count += unit_test_text(name, error.reason, "the rule for the last line break is unknown");
+    (void)snprintf(name, sizeof(name), "the rule %d is refused", numbers[i]); // It fits.
+    failure_count += unit_test_report(SUBJECT, name, status == NDJSON_BAD_ARGUMENT && call_count == 0);
+  }
+  return failure_count;
 }
 
 /**
@@ -590,13 +665,14 @@ static size_t check_wrong_call(FILE *stream, size_t max_line_size, ndjson_visit_
  *   The number of checks that failed.
  */
 static size_t check_wrong_calls(void) {
-  size_t failure_count = check_wrong_call(NULL, 1, take_value, "the stream is NULL");
+  size_t failure_count = check_wrong_call(NULL, 1, NDJSON_LAST_LINE_BREAK_NEEDED, take_value, "the stream is NULL");
   FILE *stream = unit_test_open_text("1\n");
   if (stream == NULL) {
     return unit_test_report("unit_test_open_text()", "a temporary file can't be made", false);
   }
-  failure_count += check_wrong_call(stream, 0, take_value, "the limit is 0");
-  failure_count += check_wrong_call(stream, 1, NULL, "the function for the values is NULL");
+  failure_count += check_wrong_call(stream, 0, NDJSON_LAST_LINE_BREAK_NEEDED, take_value, "the limit is 0");
+  failure_count += check_wrong_call(stream, 1, NDJSON_LAST_LINE_BREAK_NEEDED, NULL, "the function for the values is NULL");
+  failure_count += check_unknown_rules(stream);
   long position = ftell(stream);
   fclose(stream);
   failure_count += unit_test_report(SUBJECT, "a wrong call reads nothing", position == 0);
@@ -608,7 +684,7 @@ static size_t check_wrong_calls(void) {
   }
   int orientation = fwide(stream, 1);
   failure_count += unit_test_report("fwide()", "sets a stream to wide characters", orientation > 0);
-  failure_count += check_wrong_call(stream, 1, take_value, "the stream was set to wide characters");
+  failure_count += check_wrong_call(stream, 1, NDJSON_LAST_LINE_BREAK_NEEDED, take_value, "the stream was set to wide characters");
   fclose(stream);
   return failure_count;
 }
@@ -626,13 +702,13 @@ static size_t check_position(void) {
     return unit_test_report("unit_test_open_text()", "a temporary file can't be made", false);
   }
   size_t call_count = 0;
-  enum ndjson_status status = ndjson_read_all(stream, SIZE_MAX, refuse_quietly, &call_count, NULL);
+  enum ndjson_status status = ndjson_read_all(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, refuse_quietly, &call_count, NULL);
   long position = ftell(stream);
   size_t failure_count = unit_test_report(SUBJECT, "the file stands at the start of the next line", status == NDJSON_CALLBACK_FAILED && position == 3);
 
   // So the program can go on, and the lines are counted from there.
   struct answers actual;
-  answers_read(stream, SIZE_MAX, &actual);
+  answers_read(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, &actual);
   static const struct answers expected = {.values = "1:[2] 2:3", .status = NDJSON_OK, .last_line = 2};
   size_t wrong_count = answers_compare(&actual, &expected);
   failure_count += unit_test_report(SUBJECT, "a second call reads the lines that are left", wrong_count == 0);
@@ -697,7 +773,7 @@ static size_t check_lengths(void) {
   write_strings(stream);
   int seek_status = fseek(stream, 0, SEEK_SET);
   struct string_lengths lengths = {.next_length = 0, .right_count = 0};
-  enum ndjson_status status = ndjson_read_all(stream, SIZE_MAX, compare_length, &lengths, NULL);
+  enum ndjson_status status = ndjson_read_all(stream, NDJSON_NO_LIMIT, NDJSON_LAST_LINE_BREAK_NEEDED, compare_length, &lengths, NULL);
   enum file_status close_status = file_close(stream, NULL);
   bool is_whole = lengths.next_length == MOST_LETTERS + 1 && lengths.right_count == MOST_LETTERS + 1;
   bool is_read = seek_status == 0 && status == NDJSON_OK && close_status == FILE_OK;
@@ -726,7 +802,7 @@ static size_t check_long_line(const char *subject, open_text_function open_text)
   char buffer[SMALL_BUFFER_SIZE];
   bool is_ready = stream != NULL && setvbuf(stream, buffer, _IOFBF, sizeof(buffer)) == 0;
   struct string_lengths lengths = {.next_length = LONG_LINE_SIZE - 3, .right_count = 0};
-  enum ndjson_status status = ndjson_read_all(stream, LONG_LINE_SIZE - 1, compare_length, &lengths, NULL);
+  enum ndjson_status status = ndjson_read_all(stream, LONG_LINE_SIZE - 1, NDJSON_LAST_LINE_BREAK_NEEDED, compare_length, &lengths, NULL);
   enum file_status close_status = file_close(stream, NULL);
   bool is_read = is_ready && status == NDJSON_OK && close_status == FILE_OK;
   return unit_test_report(subject, "a line that comes in several reads", is_read && lengths.right_count == 1);
@@ -750,7 +826,7 @@ static size_t check_numbers_in_language(void *context) {
   memcpy(text, first_line, sizeof(first_line) - 1);
   FILE *stream = unit_test_open_bytes(text, sizeof(text));
   struct answers actual;
-  answers_read(stream, LANGUAGE_LIMIT, &actual);
+  answers_read(stream, LANGUAGE_LIMIT, NDJSON_LAST_LINE_BREAK_NOT_NEEDED, &actual);
   size_t wrong_count = answers_compare(&actual, &expected);
   wrong_count += (file_close(stream, NULL) != FILE_OK) ? 1 : 0;
   return unit_test_report(SUBJECT, "the numbers of a file and of a reason, in Spanish", wrong_count == 0);
@@ -759,6 +835,7 @@ static size_t check_numbers_in_language(void *context) {
 /** {@inheritdoc} */
 size_t run_read_all_unit_tests(void) {
   size_t failure_count = check_texts();
+  failure_count += check_needed_breaks();
   failure_count += check_deep_value();
   failure_count += check_visits();
   failure_count += check_long_reasons();

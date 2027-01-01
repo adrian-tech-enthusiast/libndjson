@@ -9,11 +9,15 @@ Each function says now with the type of its answer how it ended, and a refusal h
 
 | Version 2 | Version 3 |
 |---|---|
-| `ndjson_reader_create()`, a loop over `ndjson_read_record()`, `json_destroy()` for each value, `ndjson_reader_destroy()` | `ndjson_read_all(stream, limit, visit, context, &error)`. The body of the loop becomes the function `visit`, and the library frees each value after it |
+| `ndjson_reader_create()`, a loop over `ndjson_read_record()`, `json_destroy()` for each value, `ndjson_reader_destroy()` | `ndjson_read_all(stream, limit, NDJSON_LAST_LINE_BREAK_NOT_NEEDED, visit, context, &error)`. The body of the loop becomes the function `visit`, and the library frees each value after it |
 | `ndjson_reader_line(reader)` | the parameter `line` of this function, and `error.line` after a refusal |
 | `ndjson_reader_error(reader)`, a sentence | `error.reason` without its place, or `ndjson_error_text(&error, text)` for the same sentence as before |
 | `NDJSON_RECORD`, `NDJSON_END`, `NDJSON_FAILURE` | `NDJSON_OK` at the end of the file, and a status for each kind of refusal |
 | `ndjson_write_record(file, value) != 0`, with `errno` | `ndjson_write_record(file, value, &error) != NDJSON_OK`, with `error.system_error` |
+
+`NDJSON_LAST_LINE_BREAK_NOT_NEEDED` takes each file that version 2 took. When the writer of your
+files ends each line, pass `NDJSON_LAST_LINE_BREAK_NEEDED`: a file whose last line was cut off is
+refused then with `NDJSON_OPEN_LINE`. `NDJSON_NO_LIMIT` is a name for `SIZE_MAX`.
 
 A loop that leaves early gives back anything but `NDJSON_OK` from its function. The call then ends
 with `NDJSON_CALLBACK_FAILED`, and the file stands at the start of the next line.

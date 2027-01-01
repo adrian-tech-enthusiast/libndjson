@@ -92,6 +92,12 @@ enum ndjson_status {
    * The function of the caller refused a value. The error has its reason.
    */
   NDJSON_CALLBACK_FAILED = 8,
+
+  /**
+   * The last line of the file has no line break, and the call needs one: the line may have been
+   * cut off. The error has the line.
+   */
+  NDJSON_OPEN_LINE = 10,
 };
 
 /**

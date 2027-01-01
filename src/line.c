@@ -52,7 +52,8 @@ void ndjson_internal_line_skip_mark(struct text_line *line) {
 
 /** {@inheritdoc} */
 void ndjson_internal_line_cut_break(struct text_line *line) {
-  if (line->bytes[line->length - 1] == '\n') {
+  line->has_line_feed = (line->bytes[line->length - 1] == '\n');
+  if (line->has_line_feed) {
     line->length--;
   }
   if (line->length > 0 && line->bytes[line->length - 1] == '\r') {

@@ -49,6 +49,13 @@ struct line {
    * @var size_t number.
    */
   size_t number;
+
+  /**
+   * True when the text ends in front of its LF.
+   *
+   * @var bool is_open.
+   */
+  bool is_open;
 };
 
 /**
@@ -73,6 +80,7 @@ static size_t take_line(const struct ndjson_text *text, size_t start, struct lin
   bool has_carriage_return = full_length > 0 && first[full_length - 1] == '\r';
   line->length = has_carriage_return ? full_length - 1 : full_length;
   line->number++;
+  line->is_open = (line_feed == NULL);
   memcpy(line->bytes, first, line->length);
   line->bytes[line->length] = '\0';
   return start + full_length + 1;
@@ -83,18 +91,22 @@ static size_t take_line(const struct ndjson_text *text, size_t start, struct lin
  *
  * @param const struct line *line
  *   The line.
- * @param size_t max_line_size
- *   The most bytes that it may take.
+ * @param const struct ndjson_text *text
+ *   The text, for what it asks of a line.
  * @param char *text_out
  *   Receives the sentence, NDJSON_ERROR_TEXT_SIZE bytes fit. It stays as it is when there is none.
  *
  * @return enum ndjson_status
  *   The kind of the refusal; NDJSON_OK when there is none.
  */
-static enum ndjson_status refuse_line(const struct line *line, size_t max_line_size, char *text_out) {
-  if (line->length > max_line_size) {
-    (void)snprintf(text_out, NDJSON_ERROR_TEXT_SIZE, "line %zu: it is longer than %zu bytes", line->number, max_line_size); // Every sentence fits, here and below.
+static enum ndjson_status refuse_line(const struct line *line, const struct ndjson_text *text, char *text_out) {
+  if (line->length > text->max_line_size) {
+    (void)snprintf(text_out, NDJSON_ERROR_TEXT_SIZE, "line %zu: it is longer than %zu bytes", line->number, text->max_line_size); // Every sentence fits, here and below.
     return NDJSON_TOO_LARGE;
+  }
+  if (line->is_open && text->last_line_break == NDJSON_LAST_LINE_BREAK_NEEDED) {
+    (void)snprintf(text_out, NDJSON_ERROR_TEXT_SIZE, "line %zu: the file ends without a line break, so it can be cut off", line->number);
+    return NDJSON_OPEN_LINE;
   }
   if (line->length == 0) {
     (void)snprintf(text_out, NDJSON_ERROR_TEXT_SIZE, "line %zu: it is empty", line->number);
@@ -113,13 +125,13 @@ static enum ndjson_status refuse_line(const struct line *line, size_t max_line_s
  *
  * @param const struct line *line
  *   The line.
- * @param size_t max_line_size
- *   The most bytes that it may take.
+ * @param const struct ndjson_text *text
+ *   The text, for what it asks of a line.
  * @param struct answers *answers
  *   Receives the value or the reason.
  */
-static void answer_line(const struct line *line, size_t max_line_size, struct answers *answers) {
-  answers->status = refuse_line(line, max_line_size, answers->text);
+static void answer_line(const struct line *line, const struct ndjson_text *text, struct answers *answers) {
+  answers->status = refuse_line(line, text, answers->text);
   if (answers->status != NDJSON_OK) {
     return;
   }
@@ -139,10 +151,10 @@ void rules_apply(const struct ndjson_text *text, struct answers *answers) {
   *answers = (struct answers){.values = ""};
   bool has_mark = text->length >= BYTE_ORDER_MARK_LENGTH && memcmp(text->bytes, BYTE_ORDER_MARK, BYTE_ORDER_MARK_LENGTH) == 0;
   size_t start = has_mark ? BYTE_ORDER_MARK_LENGTH : 0;
-  struct line line = {.number = 0};
+  struct line line = {.number = 0, .is_open = false};
   while (start < text->length && answers->status == NDJSON_OK) {
     start = take_line(text, start, &line);
-    answer_line(&line, text->max_line_size, answers);
+    answer_line(&line, text, answers);
   }
   answers->last_line = line.number;
 }
