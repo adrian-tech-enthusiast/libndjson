@@ -23,7 +23,6 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
-#include <wchar.h>
 #include <allocator.h>
 #include <file_stream.h>
 #include <json_text.h>
@@ -112,7 +111,7 @@ static const char* find_wrong_argument(FILE *stream, size_t max_line_size, enum 
   if (stream == NULL) {
     return "the stream is NULL";
   }
-  if (fwide(stream, 0) > 0) {
+  if (file_is_wide_stream(stream)) {
     // Such a stream gives no byte, so it would read like an empty file.
     return "the stream was set to wide characters";
   }
@@ -177,16 +176,12 @@ static enum ndjson_status refuse_missing_line(const struct reading *reading, enu
  *   NDJSON_CALLBACK_FAILED.
  */
 static enum ndjson_status refuse_value(const struct reading *reading) {
-  // The function may have filled the whole room, without a zero byte at its end.
+  // The function may have filled the whole room without a zero byte, or cut a character in two.
   struct ndjson_error *error = reading->error;
-  error->reason[NDJSON_REASON_SIZE - 1] = '\0';
-  size_t length = strlen(error->reason);
+  size_t length = str_end_text(error->reason, NDJSON_REASON_SIZE);
   if (length == 0) {
     return ndjson_internal_refuse(error, NDJSON_CALLBACK_FAILED, reading->line_number, "the function of the caller refused the value");
   }
-
-  // A reason that fills the room may have been cut, in the middle of a character too.
-  str_end_cut_text(error->reason, NDJSON_REASON_SIZE, (int)length + 1);
   error->status = NDJSON_CALLBACK_FAILED;
   error->line = reading->line_number;
   error->column = 0;

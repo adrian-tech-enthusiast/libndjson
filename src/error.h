@@ -71,7 +71,7 @@ enum ndjson_status ndjson_internal_refuse_json(struct ndjson_error *error, size_
  * @param struct ndjson_error *error
  *   The error. With NULL, nothing is written.
  * @param enum ndjson_status status
- *   NDJSON_READ_FAILED or NDJSON_WRITE_FAILED.
+ *   NDJSON_READ_FAILED, NDJSON_WRITE_FAILED or NDJSON_NAME_NOT_SYNCED.
  * @param size_t line
  *   The line that it is about, or 0.
  * @param int system_error

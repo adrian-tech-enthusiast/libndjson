@@ -27,8 +27,8 @@
  * write the same value, as long as none changes it.
  *
  * One program at a time may add to a file: the lines of two would be mixed, because a stream
- * writes its buffer in pieces, and not line by line. libfile's file_extend() says how a lock
- * keeps the second one away.
+ * writes its buffer in pieces, and not line by line. ndjson_add_record() keeps the second one
+ * away with a lock.
  *
  * @see https://github.com/ndjson/ndjson-spec
  *   NDJSON 1.0.0 (2014), sections 3.1 and 3.2.
@@ -43,6 +43,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <file_options.h>
 #include <json_tree.h>
 #include "ndjson_status_codes.h"
 
@@ -167,15 +168,18 @@ enum ndjson_status ndjson_refuse_record(struct ndjson_error *error, const char *
  * A line break in a string or a key is written as \n or \r, so it doesn't end the line. This is
  * section 3.1 of NDJSON, but nobody checks that the strings are UTF-8.
  *
- * To add values to a file that is there, open it with file_extend() of libfile. When the last line
- * of the file has no line break, it gets one first. With fopen(), the new value would be glued to
- * that line, and 12 and 34 become 1234.
+ * It is for a program that writes many values to a file of its own. To add one value to a file
+ * that is there, ndjson_add_record() does every step.
+ *
+ * To go on with such a file, open it with file_extend() of libfile. When the last line of the file
+ * has no line break, it gets one first. With fopen(), the new value would be glued to that line,
+ * and 12 and 34 become 1234.
  *
  * After a write that failed, nobody knows how the file ends: with a part of the line, with the
  * whole value and no LF, or even before values of earlier calls, because the stream has a buffer.
- * So the stream takes no value any more. Close it, and open the file with file_extend() to go on:
- * what is there stays on a line of its own. ndjson_read_all() refuses a part of a value, but a
- * part of a number is a number too.
+ * So the stream takes no value any more. Close it, and go on with ndjson_add_record() or
+ * file_extend(): what is there stays on a line of its own. ndjson_read_all() refuses a part of a
+ * value, but a part of a number is a number too.
  *
  * @param FILE *stream
  *   Where the line goes. The caller opens and closes it. When the disk is full, the error may show
@@ -197,5 +201,44 @@ enum ndjson_status ndjson_refuse_record(struct ndjson_error *error, const char *
  *   line may be there then.
  */
 enum ndjson_status ndjson_write_record(FILE *stream, const struct json *value, struct ndjson_error *error);
+
+/**
+ * Add one value to the end of a file, as the only program that adds to it, or create the file.
+ *
+ * It does every step in the order that they need: it opens the file with its lock, or creates it;
+ * it gives a last line without a line break its break first, so that the new value isn't glued to
+ * it; it writes the line, closes the file, and looks at each answer. The lock ends with the call.
+ *
+ * After a failure, the file is as it was before, and one that the call has created is empty. So no
+ * part of a number is left, 285 of 2850, for the next line to end. file_add_line() of libfile does
+ * all of this, and its header names the rare cases in which a part can stay.
+ *
+ * A log that gets a line every second shouldn't wait for the disk each time, and a result that
+ * must not be lost should: the caller says which of the two it is.
+ *
+ * @param const char *path
+ *   The path of the file. Its folder has to be there.
+ * @param const struct json *value
+ *   The value.
+ * @param enum file_sync sync
+ *   Whether to wait until the line is on the disk, as for the calls of libfile. With
+ *   FILE_NOT_SYNCED the system has the line after NDJSON_OK, and a power cut can still lose it.
+ *   Any other value is refused, and nothing is written.
+ * @param struct ndjson_error *error
+ *   Receives the kind and the reason of a refusal, and the system's number for a write that
+ *   failed. It may be NULL.
+ *
+ * @return enum ndjson_status
+ *   NDJSON_OK when the file has the line. NDJSON_IN_USE when another program or thread has the
+ *   lock: a second call a moment later can work. NDJSON_WRITE_FAILED when the system refuses, with
+ *   its number: ENOENT for a folder that isn't there, ENOSPC for a full disk, ENOLCK for a drive
+ *   that gives no locks, EISDIR for a path that leads to a folder, and EINVAL for a pipe or a
+ *   device. NDJSON_BAD_ARGUMENT for a pointer that is NULL or a value that is no enum file_sync,
+ *   NDJSON_NOT_FINITE and NDJSON_TOO_LARGE for a value that JSON can't hold, and NDJSON_NO_MEMORY.
+ *   An array or an object that could not take one of its children gives the reason for that, as
+ *   json_encode() says it. After NDJSON_NAME_NOT_SYNCED, which only FILE_SYNCED and a file that was
+ *   new or empty can give, the line is in the file.
+ */
+enum ndjson_status ndjson_add_record(const char *path, const struct json *value, enum file_sync sync, struct ndjson_error *error);
 
 #endif // NDJSON_H

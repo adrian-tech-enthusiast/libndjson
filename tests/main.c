@@ -21,6 +21,7 @@
 #include <stddef.h>
 #include <allocator_counter_groups.h>
 #include <test.h>
+#include "add_record_unit_tests.h"
 #include "allocation_unit_tests.h"
 #include "damage_unit_tests.h"
 #include "error_unit_tests.h"
@@ -35,6 +36,7 @@
  */
 static const struct unit_test_group groups[] = {
   {"writing a value", run_write_record_unit_tests, "build"},
+  {"adding a value to a file", run_add_record_unit_tests, "build"},
   {"reading a file", run_read_all_unit_tests, "build"},
   {"files that can't be read", run_unreadable_unit_tests, "build"},
   {"damaged copies of a text", run_damage_unit_tests, "build"},

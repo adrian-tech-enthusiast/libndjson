@@ -20,8 +20,8 @@
 
 #include <errno.h>
 #include <stdio.h>
-#include <wchar.h>
 #include <allocator.h>
+#include <file_stream.h>
 #include <json_text.h>
 #include "../include/ndjson.h"
 #include "error.h"
@@ -41,7 +41,7 @@ static const char* find_wrong_argument(FILE *stream, const struct json *value) {
   if (stream == NULL) {
     return "the stream is NULL";
   }
-  if (fwide(stream, 0) > 0) {
+  if (file_is_wide_stream(stream)) {
     return "the stream was set to wide characters";
   }
   return (value == NULL) ? "the value is NULL" : NULL;

@@ -41,8 +41,12 @@ const char* ndjson_status_text(enum ndjson_status status) {
       return "The system could not write the file.";
     case NDJSON_CALLBACK_FAILED:
       return "The function of the caller refused a value.";
+    case NDJSON_IN_USE:
+      return "Another program or thread is adding to the file right now.";
     case NDJSON_OPEN_LINE:
       return "The last line has no line break, so it may have been cut off.";
+    case NDJSON_NAME_NOT_SYNCED:
+      return "The line is in the file, and the name of the file may not be on the disk.";
     default:
       return "This number is no status of libndjson.";
   }
