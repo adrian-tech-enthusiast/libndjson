@@ -21,13 +21,15 @@
 #ifndef ALLOCATION_UNIT_TESTS_H
 #define ALLOCATION_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the tests in which memory is missing: each request for memory fails once alone, and once
  * with all after it.
  *
- * @return int
- *   EXIT_SUCCESS when all of them pass; otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_allocation_unit_tests(void);
+size_t run_allocation_unit_tests(void);
 
 #endif // ALLOCATION_UNIT_TESTS_H
