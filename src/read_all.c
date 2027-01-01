@@ -27,6 +27,7 @@
 #include <file_stream.h>
 #include <json_text.h>
 #include <str.h>
+#include <utf8.h>
 #include "../include/ndjson.h"
 #include "error.h"
 #include "line.h"
@@ -182,6 +183,9 @@ static enum ndjson_status refuse_value(const struct reading *reading) {
   if (length == 0) {
     return ndjson_internal_refuse(error, NDJSON_CALLBACK_FAILED, reading->line_number, "the function of the caller refused the value");
   }
+
+  // The reason can show a text of the file, and its control characters would reach the terminal.
+  utf8_replace_controls(error->reason);
   error->status = NDJSON_CALLBACK_FAILED;
   error->line = reading->line_number;
   error->column = 0;
