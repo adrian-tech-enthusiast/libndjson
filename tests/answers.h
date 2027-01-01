@@ -15,8 +15,7 @@
 
 /**
  * @file answers.h
- * @brief What a reader answers from its first value to its last answer, in a form that a test
- *   can compare.
+ * @brief What ndjson_read_all() gives for a file, in a form that a test can compare.
  */
 
 #ifndef ANSWERS_H
@@ -32,7 +31,7 @@
 #define VALUES_SIZE 512
 
 /**
- * All answers of a reader.
+ * Everything that a call gives.
  */
 struct answers {
 
@@ -45,25 +44,32 @@ struct answers {
   char values[VALUES_SIZE];
 
   /**
-   * The last answer.
+   * How the call ended.
    *
-   * @var enum ndjson_status last_status.
+   * @var enum ndjson_status status.
    */
-  enum ndjson_status last_status;
+  enum ndjson_status status;
 
   /**
-   * The line that the reader names then.
+   * The line of the error, or the line of the last value when nothing was refused.
    *
    * @var size_t last_line.
    */
   size_t last_line;
 
   /**
-   * Its reason; empty when nothing was refused.
+   * The number of the system in the error.
    *
-   * @var char reason[JSON_ERROR_TEXT_SIZE].
+   * @var int system_error.
    */
-  char reason[JSON_ERROR_TEXT_SIZE];
+  int system_error;
+
+  /**
+   * The sentence of the error; empty when nothing was refused.
+   *
+   * @var char text[NDJSON_ERROR_TEXT_SIZE].
+   */
+  char text[NDJSON_ERROR_TEXT_SIZE];
 };
 
 /**
@@ -80,42 +86,30 @@ struct answers {
 void answers_add_value(struct answers *answers, size_t line, const struct json *value);
 
 /**
- * Read all values of a reader, and its last answer.
+ * Read a file with ndjson_read_all(), and keep everything that it gives.
  *
- * @param struct ndjson_reader *reader
- *   The reader. Without one, the answer is the refusal that the library gives then.
+ * @param FILE *stream
+ *   The file. Without one, the answer is the refusal that the library gives then.
+ * @param size_t max_line_size
+ *   The limit for a line.
  * @param struct answers *answers
- *   Receives the answers. The last one is NDJSON_RECORD when the reader doesn't end after more
- *   values than any test has.
+ *   Receives the answers. The function for the values refuses one when there are more than any
+ *   test has.
  */
-void answers_read(struct ndjson_reader *reader, struct answers *answers);
+void answers_read(FILE *stream, size_t max_line_size, struct answers *answers);
 
 /**
- * Compare the answers of a reader with the right ones, and print both when they differ.
+ * Compare the answers for a file with the right ones, and print both when they differ.
  *
  * @param const struct answers *actual
- *   The answers of the reader.
+ *   The answers.
  * @param const struct answers *expected
  *   The right ones.
  *
- * @return int
+ * @return size_t
  *   0 when they are the same; otherwise 1.
  */
-int answers_compare(const struct answers *actual, const struct answers *expected);
-
-/**
- * Ask a reader again after its last answer, with a place for a value and without one. It has to
- * stay with its answer, its line and its reason, and clear the place.
- *
- * @param struct ndjson_reader *reader
- *   The reader, after answers_read().
- * @param const struct answers *answers
- *   What that gave.
- *
- * @return int
- *   0 when everything stays; otherwise 1.
- */
-int answers_ask_again(struct ndjson_reader *reader, const struct answers *answers);
+size_t answers_compare(const struct answers *actual, const struct answers *expected);
 
 /**
  * Read all values of a file, and write each one to another file.
@@ -126,8 +120,8 @@ int answers_ask_again(struct ndjson_reader *reader, const struct answers *answer
  *   Where they go.
  *
  * @return size_t
- *   How many values were copied: up to the end, or up to the first one that can't be read or
- *   written, or that has another line than its number.
+ *   How many values were copied. 0 when one can't be read or written, or has another line than
+ *   its number.
  */
 size_t answers_copy_values(FILE *source, FILE *copy);
 

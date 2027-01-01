@@ -15,7 +15,7 @@
 
 /**
  * @file rules.h
- * @brief What the rules of the format say about a text, found in another way than the reader's.
+ * @brief What the rules of the format say about a text, found in another way than the library's.
  */
 
 #ifndef RULES_H
@@ -67,7 +67,7 @@ struct ndjson_text {
 };
 
 /**
- * Find the right answers of a reader: cut the text into its lines in memory, and look at each line
+ * Find the right answers for a text: cut the text into its lines in memory, and look at each line
  * for itself. libjson says what a line without a mistake of the format gives.
  *
  * @param const struct ndjson_text *text

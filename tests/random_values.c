@@ -18,6 +18,7 @@
  * @brief Random JSON values, as the texts that libjson writes for them.
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -54,11 +55,11 @@ static const char *const pieces[] = {"a", "bc", " ", ",", ":", "[", "}", "1", "\
 struct open_container {
 
   /**
-   * 1 for an object, whose parts have keys; 0 for an array.
+   * True for an object, whose parts have keys; false for an array.
    *
-   * @var int is_object.
+   * @var bool is_object.
    */
-  int is_object;
+  bool is_object;
 
   /**
    * How many parts it gets.
@@ -86,7 +87,7 @@ struct open_container {
 static void append(struct random_value *value, const char *text) {
   size_t length = strlen(text);
   if (length >= sizeof(value->text) - value->length) {
-    value->is_too_long = 1;
+    value->is_too_long = true;
     return;
   }
   memcpy(value->text + value->length, text, length + 1);
@@ -137,9 +138,9 @@ static size_t append_next(struct random_value *value, struct prng *prng, struct 
     append_string(value, prng);
     return open_count;
   }
-  int is_object = (type == 2);
+  bool is_object = (type == 2);
   size_t part_count = (size_t)prng_next_below(prng, MOST_PARTS + 1);
-  append(value, (is_object != 0) ? "{" : "[");
+  append(value, is_object ? "{" : "[");
   containers[open_count] = (struct open_container){.is_object = is_object, .part_count = part_count};
   return open_count + 1;
 }
@@ -156,7 +157,7 @@ static void append_part_start(struct random_value *value, const struct open_cont
   if (container->written_count > 0) {
     append(value, ",");
   }
-  if (container->is_object != 0) {
+  if (container->is_object) {
     char key[KEY_SIZE];
     (void)snprintf(key, sizeof(key), "\"key %zu\":", container->written_count); // The room is enough for each number.
     append(value, key);
@@ -167,13 +168,13 @@ static void append_part_start(struct random_value *value, const struct open_cont
 void random_value_make(struct prng *prng, struct random_value *value) {
   value->text[0] = '\0';
   value->length = 0;
-  value->is_too_long = 0;
+  value->is_too_long = false;
   struct open_container containers[MOST_LEVELS];
   size_t open_count = append_next(value, prng, containers, 0);
   while (open_count > 0) {
     struct open_container *innermost = &containers[open_count - 1];
     if (innermost->written_count == innermost->part_count) {
-      append(value, (innermost->is_object != 0) ? "}" : "]");
+      append(value, innermost->is_object ? "}" : "]");
       open_count--;
     } else {
       append_part_start(value, innermost);

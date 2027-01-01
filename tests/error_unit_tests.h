@@ -14,20 +14,21 @@
 */
 
 /**
- * @file reader_unit_tests.h
- * @brief The tests of the reader: what each text gives, and what each function does.
+ * @file error_unit_tests.h
+ * @brief The function that runs the tests of the errors and their sentences.
  */
 
-#ifndef READER_UNIT_TESTS_H
-#define READER_UNIT_TESTS_H
+#ifndef ERROR_UNIT_TESTS_H
+#define ERROR_UNIT_TESTS_H
+
+#include <stddef.h>
 
 /**
- * Run the tests of the reader: what each text gives, from a file and from a pipe, the limit of a
- * line, the calls that are refused, and what is left when the reader is gone.
+ * Test ndjson_status_text(), ndjson_error_text() and ndjson_refuse_record().
  *
- * @return int
- *   EXIT_SUCCESS when all of them pass; otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_reader_unit_tests(void);
+size_t run_error_unit_tests(void);
 
-#endif // READER_UNIT_TESTS_H
+#endif // ERROR_UNIT_TESTS_H

@@ -14,12 +14,12 @@
 */
 
 /**
- * @file reader_line.h
+ * @file line.h
  * @brief What a line has besides its text: the byte-order mark and the line break.
  */
 
-#ifndef READER_LINE_H
-#define READER_LINE_H
+#ifndef LINE_H
+#define LINE_H
 
 #include <stddef.h>
 
@@ -72,4 +72,4 @@ void ndjson_internal_line_skip_mark(struct text_line *line);
  */
 void ndjson_internal_line_cut_break(struct text_line *line);
 
-#endif // READER_LINE_H
+#endif // LINE_H

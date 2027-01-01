@@ -20,8 +20,32 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <wchar.h>
 #include <allocator.h>
+#include <json_text.h>
 #include "../include/ndjson.h"
+#include "error.h"
+
+/**
+ * Look for an argument that ndjson_write_record() can't work with.
+ *
+ * @param FILE *stream
+ *   Where the line goes.
+ * @param const struct json *value
+ *   The value.
+ *
+ * @return const char*
+ *   What is wrong with the first one; NULL when both are fine.
+ */
+static const char* find_wrong_argument(FILE *stream, const struct json *value) {
+  if (stream == NULL) {
+    return "the stream is NULL";
+  }
+  if (fwide(stream, 0) > 0) {
+    return "the stream was set to wide characters";
+  }
+  return (value == NULL) ? "the value is NULL" : NULL;
+}
 
 /**
  * Write a text that takes one line, and an LF after it (NDJSON 1.0.0, section 3.1).
@@ -30,42 +54,42 @@
  *   Where the line goes.
  * @param const char *text
  *   The text.
+ * @param struct ndjson_error *error
+ *   Receives the number and the reason of the system when a write fails. It may be NULL.
  *
- * @return int
- *   0 on success; 1 when a write fails, with the reason in errno.
+ * @return enum ndjson_status
+ *   NDJSON_OK or NDJSON_WRITE_FAILED.
  */
-static int write_line(FILE *stream, const char *text) {
-  if (fputs(text, stream) == EOF) {
-    return 1;
+static enum ndjson_status write_line(FILE *stream, const char *text, struct ndjson_error *error) {
+  errno = 0;
+  if (fputs(text, stream) == EOF || fputc('\n', stream) == EOF) {
+    return ndjson_internal_refuse_system(error, NDJSON_WRITE_FAILED, 0, errno);
   }
-  if (fputc('\n', stream) == EOF) {
-    return 1;
-  }
-  return 0;
+  ndjson_internal_clear_error(error);
+  return NDJSON_OK;
 }
 
 /** {@inheritdoc} */
-int ndjson_write_record(FILE *stream, const struct json *value) {
-  if (stream == NULL) {
-    errno = EINVAL;
-    return 1;
+enum ndjson_status ndjson_write_record(FILE *stream, const struct json *value, struct ndjson_error *error) {
+  const char *wrong_argument = find_wrong_argument(stream, value);
+  if (wrong_argument != NULL) {
+    return ndjson_internal_refuse(error, NDJSON_BAD_ARGUMENT, 0, wrong_argument);
   }
 
   // After a write that failed, the stream can end with a part of a line, and this value would
   // be glued to it.
   if (ferror(stream) != 0) {
-    errno = EIO;
-    return 1;
+    return ndjson_internal_refuse(error, NDJSON_WRITE_FAILED, 0, "an earlier read or write on the stream has failed");
   }
 
-  // The whole value is encoded before the first byte is written. json_encode() refuses a
-  // NULL, and says why in errno. Its text has no line break: it writes one in a string or a
-  // key as \n or \r.
-  char *text = json_encode(value);
+  // The whole value is encoded before the first byte is written. Its text has no line break:
+  // json_encode() writes one in a string or a key as \n or \r.
+  struct json_error json_error;
+  char *text = json_encode(value, &json_error);
   if (text == NULL) {
-    return 1;
+    return ndjson_internal_refuse_json(error, 0, &json_error);
   }
-  int write_status = write_line(stream, text);
-  allocator_free(text); // It keeps errno.
-  return write_status;
+  enum ndjson_status status = write_line(stream, text, error);
+  allocator_free(text);
+  return status;
 }

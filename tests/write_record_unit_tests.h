@@ -21,13 +21,15 @@
 #ifndef WRITE_RECORD_UNIT_TESTS_H
 #define WRITE_RECORD_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the unit tests of ndjson_write_record(): the bytes of each kind of value,
  * each refusal, and a write that fails at each byte.
  *
- * @return int
- *   EXIT_SUCCESS when all of them pass; otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_write_record_unit_tests(void);
+size_t run_write_record_unit_tests(void);
 
 #endif // WRITE_RECORD_UNIT_TESTS_H

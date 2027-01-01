@@ -23,13 +23,15 @@
  */
 #define _POSIX_C_SOURCE 200809L
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <filehelper.h>
+#include <file_stream.h>
+#include <json.h>
 #include <prng.h>
 #include <test.h>
+#include <test_files.h>
 #include "../include/ndjson.h"
 #include "answers.h"
 #include "random_unit_tests.h"
@@ -83,17 +85,17 @@ static const char text_bytes[] = {'1', '1', '1', '2', '2', '2', '[', '[', ']', '
  * @param FILE *written
  *   Where the library writes.
  *
- * @return int
+ * @return size_t
  *   0 on success; 1 when the value can't be made or written.
  */
-static int write_random_value(struct prng *prng, FILE *expected, FILE *written) {
+static size_t write_random_value(struct prng *prng, FILE *expected, FILE *written) {
   struct random_value random_value;
   random_value_make(prng, &random_value);
-  struct json *value = json_decode(random_value.text);
-  int status = ndjson_write_record(written, value);
-  json_destroy(value);
+  struct json *value = json_decode(random_value.text, NULL);
+  enum ndjson_status status = ndjson_write_record(written, value, NULL);
+  json_destroy(&value);
   int print_status = fprintf(expected, "%s\n", random_value.text);
-  return (random_value.is_too_long != 0 || status != 0 || print_status < 0) ? 1 : 0;
+  return (random_value.is_too_long || status != NDJSON_OK || print_status < 0) ? 1 : 0;
 }
 
 /**
@@ -106,41 +108,40 @@ static int write_random_value(struct prng *prng, FILE *expected, FILE *written) 
  * @param FILE *copied
  *   Receives the values that come back.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_values(FILE *expected, FILE *written, FILE *copied) {
-  struct prng *prng = prng_create(SEED);
-  int wrong_count = 0;
+static size_t check_values(FILE *expected, FILE *written, FILE *copied) {
+  struct prng prng = prng_start(SEED);
+  size_t wrong_count = 0;
   for (int i = 0; i < VALUE_COUNT; i++) {
-    wrong_count += write_random_value(prng, expected, written);
+    wrong_count += write_random_value(&prng, expected, written);
   }
-  prng_destroy(prng);
-  int failure_count = unit_test_report("ndjson_write_record()", wrong_count == 0, "random values are written");
+  size_t failure_count = unit_test_report("ndjson_write_record()", "random values are written", wrong_count == 0);
   failure_count += unit_test_streams("each line is the text of its value", written, expected);
   size_t copied_count = answers_copy_values(written, copied);
-  failure_count += unit_test_report("ndjson_read_record()", copied_count == VALUE_COUNT, "random values come back");
+  failure_count += unit_test_report("ndjson_read_all()", "random values come back", copied_count == VALUE_COUNT);
   return failure_count + unit_test_streams("the values that came back", copied, expected);
 }
 
 /**
  * Open the files for check_values(), and run it.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_values_in_files(void) {
-  FILE *expected = unit_test_open_text("", 0);
-  FILE *written = unit_test_open_text("", 0);
-  FILE *copied = unit_test_open_text("", 0);
-  int are_open = expected != NULL && written != NULL && copied != NULL;
-  int failure_count = unit_test_report("unit_test_open_text()", are_open, "the files for the random values");
-  if (are_open != 0) {
+static size_t check_values_in_files(void) {
+  FILE *expected = unit_test_open_text("");
+  FILE *written = unit_test_open_text("");
+  FILE *copied = unit_test_open_text("");
+  bool are_open = expected != NULL && written != NULL && copied != NULL;
+  size_t failure_count = unit_test_report("unit_test_open_text()", "the files for the random values", are_open);
+  if (are_open) {
     failure_count += check_values(expected, written, copied);
   }
-  (void)file_close(expected); // The three have been compared.
-  (void)file_close(written);
-  (void)file_close(copied);
+  fclose(expected);
+  fclose(written);
+  fclose(copied);
   return failure_count;
 }
 
@@ -177,50 +178,47 @@ static struct ndjson_text make_text(struct prng *prng, char *bytes) {
  * @param struct answers *answers
  *   Receives the answers.
  *
- * @return int
+ * @return size_t
  *   0 when they are right; otherwise 1.
  */
-static int check_random_text(struct prng *prng, struct answers *answers) {
+static size_t check_random_text(struct prng *prng, struct answers *answers) {
   char bytes[MOST_BYTES];
   const struct ndjson_text text = make_text(prng, bytes);
   struct answers expected;
   rules_apply(&text, &expected);
   FILE *stream = fmemopen(bytes, text.length, "r");
-  struct ndjson_reader *reader = ndjson_reader_create(stream, text.max_line_size);
-  answers_read(reader, answers);
-  ndjson_reader_destroy(reader);
-  int close_status = file_close(stream);
-  int comparison = answers_compare(answers, &expected);
-  return (comparison != 0 || close_status != 0) ? 1 : 0;
+  answers_read(stream, text.max_line_size, answers);
+  enum file_status close_status = file_close(stream, NULL);
+  size_t wrong_count = answers_compare(answers, &expected);
+  return (wrong_count > 0 || close_status != FILE_OK) ? 1 : 0;
 }
 
 /**
  * Read random texts.
  *
- * @return int
+ * @return size_t
  *   The number of checks that failed.
  */
-static int check_texts(void) {
-  struct prng *prng = prng_create(SEED);
-  int wrong_count = 0;
-  int read_count = 0;
-  int refused_count = 0;
+static size_t check_texts(void) {
+  struct prng prng = prng_start(SEED);
+  size_t wrong_count = 0;
+  size_t read_count = 0;
+  size_t refused_count = 0;
   for (int i = 0; i < TEXT_COUNT; i++) {
     struct answers answers;
-    wrong_count += check_random_text(prng, &answers);
-    read_count += (answers.last_status == NDJSON_END);
-    refused_count += (answers.last_status == NDJSON_FAILURE);
+    wrong_count += check_random_text(&prng, &answers);
+    read_count += (answers.status == NDJSON_OK) ? 1 : 0;
+    refused_count += (answers.status != NDJSON_OK) ? 1 : 0;
   }
-  prng_destroy(prng);
-  printf("Of %d random texts, %d are read and %d are refused.\n", TEXT_COUNT, read_count, refused_count);
-  int failure_count = unit_test_report("ndjson_read_record()", wrong_count == 0, "random texts, as the rules say");
-  int is_both_sided = read_count >= FEWEST_TEXTS && refused_count >= FEWEST_TEXTS;
-  return failure_count + unit_test_report("ndjson_read_record()", is_both_sided, "enough random texts of each kind");
+  printf("Of %d random texts, %zu are read and %zu are refused.\n", TEXT_COUNT, read_count, refused_count);
+  size_t failure_count = unit_test_report("ndjson_read_all()", "random texts, as the rules say", wrong_count == 0);
+  bool is_both_sided = read_count >= FEWEST_TEXTS && refused_count >= FEWEST_TEXTS;
+  return failure_count + unit_test_report("ndjson_read_all()", "enough random texts of each kind", is_both_sided);
 }
 
 /** {@inheritdoc} */
-int run_random_unit_tests(void) {
-  int failure_count = check_values_in_files();
+size_t run_random_unit_tests(void) {
+  size_t failure_count = check_values_in_files();
   failure_count += check_texts();
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

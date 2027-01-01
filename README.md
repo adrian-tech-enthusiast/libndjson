@@ -11,17 +11,18 @@ add to a file without reading all of it, and read it back one value at a time. I
 
 ## Features
 
-- **One value at a time:** `ndjson_read_record()` gives the value on the next line, which can be as
-  long as your limit. Lines end with an LF or a CRLF, the last one also with nothing, and a UTF-8
-  byte-order mark at the start is dropped.
+- **One call for a file:** `ndjson_read_all()` gives the value of each line to a function of yours,
+  and frees it afterwards. Lines end with an LF or a CRLF, the last one also with nothing, and a
+  UTF-8 byte-order mark at the start is dropped.
 - **Nothing skipped in silence:** an empty line, a line that isn't one JSON value, a zero byte or a
-  line over your limit ends the reading with a reason that names the line. A line that isn't JSON
-  also names the byte where it goes wrong, and a file that can't be read has the system's reason.
+  line over your limit ends the reading. So does a value that your function refuses.
+- **Errors with their parts:** `struct ndjson_error` has the kind of the refusal, the line, the
+  column, the number of the system and the reason. `ndjson_error_text()` makes one sentence of them.
 - **Large files:** only one line is in memory at a time, whatever the size of the file.
 - **One value, one line:** `ndjson_write_record()` writes a JSON value without spaces and ends its
   line with an LF. A line break in a string is written as `\n` or `\r`.
 - **No value glued to another one:** a value that can't be written is refused before its first byte.
-  After a write that failed, the stream takes no value any more, and `errno` says why.
+  After a write that failed, the stream takes no value any more.
 - **Built on libjson:** the values are its `struct json`.
 - **Your memory:** it comes from liballocator, so your program can replace `malloc()` in one place.
 
@@ -29,14 +30,14 @@ add to a file without reading all of it, and read it back one value at a time. I
 
 | Source | What the library takes from it | Where |
 |---|---|---|
-| [NDJSON 1.0.0](https://github.com/ndjson/ndjson-spec) (2014), sections 3.1 and 3.2 | one JSON text on each line, ended with an LF; a CRLF is read too | `ndjson_write_record()`, `ndjson_read_record()` |
-| [RFC 8259, The JavaScript Object Notation (JSON) Data Interchange Format](https://www.rfc-editor.org/rfc/rfc8259) (IETF, 2017, STD 90) | what one JSON text is; libjson reads and writes it. A reader may ignore a byte-order mark (section 8.1), and this one does at the start of a file | `ndjson_read_record()` |
+| [NDJSON 1.0.0](https://github.com/ndjson/ndjson-spec) (2014), sections 3.1 and 3.2 | one JSON text on each line, ended with an LF; a CRLF is read too | `ndjson_write_record()`, `ndjson_read_all()` |
+| [RFC 8259, The JavaScript Object Notation (JSON) Data Interchange Format](https://www.rfc-editor.org/rfc/rfc8259) (IETF, 2017, STD 90) | what one JSON text is; libjson reads and writes it. A reader may ignore a byte-order mark (section 8.1), and this one does at the start of a file | `ndjson_read_all()` |
 
 - **An empty line is refused,** with its number. Section 3.2 of NDJSON lets a reader skip it, and
   says that this should be a setting. Here it is none.
 - **Nobody checks that a text is UTF-8,** which section 3.1 of NDJSON and section 8.1 of the RFC ask
   for. The bytes of a string are read and written as they are.
-- **The reader takes more than the writer gives:** a last line without a line break, and a CR
+- **Reading takes more than writing gives:** a last line without a line break, and a CR
   wherever JSON allows a space.
 
 ## Requirements
@@ -45,17 +46,18 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.3.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [5.3.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v5.3.0) or later | builds the values, reads them from a text and writes them as one |
-| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [3.7.0](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v3.7.0) or later | reads the lines, and opens a file to add to it |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.8.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.8.0) or later | finds the byte-order mark at the start of a file; libjson and libfile need it too |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.1.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [6.0.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v6.0.0) or later | builds the values, reads them from a text and writes them as one |
+| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [4.0.0](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v4.0.0) or later | reads the lines, and opens a file to add to it |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.1.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.1.1) or later | copies and cuts the texts of an error; libjson and libfile need it too |
 
-The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program
-that uses libndjson doesn't need it:
+The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
+that uses libndjson doesn't need them:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.9.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.9.0) or later | the libraries above need it |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.1.0) or later | the libraries above need it |
+| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.0.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.0.1) or later | finds the byte-order mark at the start of a file |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest) and
 [libprng](https://github.com/adrian-tech-enthusiast/libprng), and `.github/build.sh` fetches them.
@@ -66,12 +68,15 @@ The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libndjson/releases). After the four
 libraries above, these commands install version 2.1.0:
 
-1. Download the library and its header:
+1. Download the library and its headers:
 
    ```bash
    VERSION=v2.1.0
-   sudo curl -fL https://github.com/adrian-tech-enthusiast/libndjson/releases/download/$VERSION/libndjson.so -o /usr/local/lib/libndjson.so
-   sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libndjson/$VERSION/include/ndjson.h -o /usr/local/include/ndjson.h
+   sudo curl -fL https://github.com/adrian-tech-enthusiast/libndjson/releases/download/$VERSION/libndjson.so.2 -o /usr/local/lib/libndjson.so.2
+   sudo ln -sf libndjson.so.2 /usr/local/lib/libndjson.so
+   for header in ndjson ndjson_status_codes; do
+     sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libndjson/$VERSION/include/$header.h -o /usr/local/include/$header.h
+   done
    ```
 
 2. Tell the system where it is. The second command prints the path when it is found:
@@ -98,34 +103,35 @@ To build the library yourself, clone the repository, run `.github/build.sh`, and
 ```c
 #include <stdio.h>
 #include <stdlib.h>
-#include <allocator.h>
+#include <json.h>
 #include <ndjson.h>
+
+// Print one city, or refuse a value that is none.
+static enum ndjson_status print_city(const struct json *value, size_t line, struct ndjson_error *error, void *context) {
+  const struct json *name_node = json_find(value, "name");
+  const char *name = json_node_to_text(name_node);
+  if (name == NULL) {
+    return ndjson_refuse_record(error, "the name of the city is missing");
+  }
+  printf("Line %zu: %s\n", line, name);
+  size_t *city_count = context;
+  (*city_count)++;
+  return NDJSON_OK;
+}
 
 int main(void) {
   // A line may take 65,536 bytes.
-  struct ndjson_reader *reader = ndjson_reader_create(stdin, 65536);
-  if (reader == NULL) {
-    fprintf(stderr, "Error: there is no memory left.\n");
+  size_t city_count = 0;
+  struct ndjson_error error;
+  enum ndjson_status status = ndjson_read_all(stdin, 65536, print_city, &city_count, &error);
+  printf("%zu cities.\n", city_count);
+  if (status != NDJSON_OK) {
+    char text[NDJSON_ERROR_TEXT_SIZE];
+    ndjson_error_text(&error, text);
+    fprintf(stderr, "Error: %s.\n", text);
     return EXIT_FAILURE;
   }
-  struct json *value = NULL;
-  enum ndjson_status status = ndjson_read_record(reader, &value);
-  while (status == NDJSON_RECORD) {
-    size_t line_number = ndjson_reader_line(reader);
-    char *text = json_encode(value);
-    printf("Line %zu: %s\n", line_number, (text == NULL) ? "?" : text);
-    allocator_free(text);
-
-    // Each value is the caller's.
-    json_destroy(value);
-    status = ndjson_read_record(reader, &value);
-  }
-  if (status == NDJSON_FAILURE) {
-    const char *reason = ndjson_reader_error(reader);
-    fprintf(stderr, "Error: %s.\n", reason);
-  }
-  ndjson_reader_destroy(reader);
-  return (status == NDJSON_END) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return EXIT_SUCCESS;
 }
 ```
 
@@ -141,69 +147,74 @@ Give it this file with `./my_program < cities.ndjson`:
 It prints the values before the mistake, and then the reason:
 
 ```text
-Line 1: {"name":"Quito","height":2850}
-Line 2: {"name":"Lima","height":154}
+Line 1: Quito
+Line 2: Lima
+2 cities.
 Error: line 3: it is empty.
 ```
 
-- **What a value must hold** is your program's rule: its type and its keys. `ndjson_reader_line()`
-  gives the line for a message about it.
+- **What a value must hold** is your program's rule: its type and its keys. Your function writes its
+  reason with `ndjson_refuse_record()`, or with `snprintf()` into `error->reason`. The library puts
+  the line in front.
+- **The value is the library's.** It is freed after your function, so copy what you want to keep.
 - **The limit** counts the bytes of a line, without its line break and without a byte-order mark.
   Pass `SIZE_MAX` for no limit.
 - **Files from strangers:** the limit keeps a line without an end from taking all the memory. A
   value with more than 512 levels is refused, whatever the limit.
-- **A file whose writer was stopped:** a last line without a line break counts as a whole one. The
-  reader refuses a part of a value, but a part of a number is a number too: 285 of 2850. Only a line
-  break at the end of the file says that the last line is whole, so look at its last byte when a
-  lost digit matters.
-- **A file that still grows:** the end is final for a reader. To read the lines that came later,
-  call `clearerr()` on the stream, and create a new reader. It counts its lines from 1.
+- **A file whose writer was stopped:** a last line without a line break counts as a whole one. A
+  part of a value is refused, but a part of a number is a number too: 285 of 2850. Only a line break
+  at the end of the file says that the last line is whole, so look at its last byte when a lost
+  digit matters.
+- **A file that still grows:** to read the lines that came later, call `clearerr()` on the stream,
+  and `ndjson_read_all()` again. It counts its lines from 1.
 
 ### Example: add a value to a file
 
 ```c
 #include <stdio.h>
 #include <stdlib.h>
-#include <filehelper.h>
+#include <file.h>
+#include <json.h>
 #include <ndjson.h>
 
-// Make the value {"name":"Quito","height":2850}. It is NULL when there is no memory left.
-static struct json* make_city(void) {
+// Write one line at the end of an open file, and close it.
+static enum ndjson_status write_city(FILE *file, struct ndjson_error *error) {
+  // When the memory is missing, the object remembers it, and the write refuses it.
   struct json *city = json_object();
-  struct json *name = json_string("Quito");
-  struct json *height = json_number(2850);
-  int failure_count = json_object_add(city, "name", name);
-  failure_count += json_object_add(city, "height", height);
-  if (failure_count > 0) {
-    json_destroy(city);
-    return NULL;
-  }
-  return city;
+  json_add_text(city, "name", "Quito");
+  json_add_int(city, "height", 2850);
+  enum ndjson_status status = ndjson_write_record(file, city, error);
+  json_destroy(&city);
+  return status;
 }
 
 int main(void) {
-  struct json *city = make_city();
-  if (city == NULL) {
-    fprintf(stderr, "Error: there is no memory left.\n");
+  // A last line without a line break gets one first, so that the value isn't glued to it.
+  FILE *file = NULL;
+  int system_error = 0;
+  char text[NDJSON_ERROR_TEXT_SIZE];
+  enum file_status file_status = file_extend("cities.ndjson", &file, &system_error);
+  if (file_status != FILE_OK) {
+    file_error_text(file_status, system_error, "cities.ndjson", text, sizeof(text));
+    fprintf(stderr, "Error: %s.\n", text);
     return EXIT_FAILURE;
   }
-
-  // A last line without a line break gets one first, so that the value isn't glued to it.
-  FILE *file = file_extend("cities.ndjson");
-  int is_added = file != NULL && ndjson_write_record(file, city) == 0;
-  if (is_added == 0) {
-    perror("cities.ndjson");
-  }
-
-  // The value is the caller's.
-  json_destroy(city);
+  struct ndjson_error error;
+  enum ndjson_status status = write_city(file, &error);
 
   // On a full disk, the error may show only here.
-  if (file_close(file) != 0 && is_added != 0) {
-    perror("cities.ndjson");
-    is_added = 0;
+  file_status = file_close(file, &system_error);
+  if (status != NDJSON_OK) {
+    ndjson_error_text(&error, text);
+    fprintf(stderr, "Error: %s.\n", text);
+    return EXIT_FAILURE;
   }
-  return (is_added != 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  if (file_status != FILE_OK) {
+    file_error_text(file_status, system_error, "cities.ndjson", text, sizeof(text));
+    fprintf(stderr, "Error: %s.\n", text);
+    return EXIT_FAILURE;
+  }
+  return EXIT_SUCCESS;
 }
 ```
 
@@ -216,8 +227,8 @@ It adds this line, and makes the file when there is none:
 - **After a write that failed,** the stream takes no value any more. The file can end with a part of
   the line, with the whole value and no LF, or even before values of earlier calls, because the
   stream has a buffer. Close it, and open the file with `file_extend()` again: what is there stays
-  on a line of its own. The reader refuses a part of a value, but a part of a number is a number
-  too.
+  on a line of its own. `ndjson_read_all()` refuses a part of a value, but a part of a number is a
+  number too.
 - **Large numbers:** libjson keeps a number as a `double`. Whole numbers up to 2^53
   (9007199254740992) are exact, and a larger one can become its neighbor. So write an id above that
   as a string.
@@ -237,15 +248,15 @@ gcc -o my_program my_program.c -lndjson -ljson -lfile -lallocator
 
 ## API
 
-Each function is described in [`include/ndjson.h`](include/ndjson.h):
+Each function is described in its header. `ndjson.h` includes the other one:
 
-| Function | What it does |
-|---|---|
-| `ndjson_reader_create()`, `ndjson_reader_destroy()` | make a reader over an open file, and free it |
-| `ndjson_read_record()` | gives the value on the next line |
-| `ndjson_reader_line()` | tells which line the last value came from |
-| `ndjson_reader_error()` | says why the file was refused, and on which line |
-| `ndjson_write_record()` | writes one value, and ends its line |
+| Header | Function | What it does |
+|---|---|---|
+| [`ndjson.h`](include/ndjson.h) | `ndjson_read_all()` | reads a file, and gives each value to a function of yours |
+| | `ndjson_refuse_record()` | refuses a value with a reason, in that function |
+| | `ndjson_write_record()` | writes one value, and ends its line |
+| [`ndjson_status_codes.h`](include/ndjson_status_codes.h) | `ndjson_status_text()` | gives the sentence for a status |
+| | `ndjson_error_text()` | writes the sentence of an error, with its line and its column |
 
 ## How it is built
 
@@ -253,16 +264,17 @@ Each file of `src/` is one part, and each one calls only those above it:
 
 | File | What it does |
 |---|---|
-| `reader_line.c` | takes off what a line has besides its text: the byte-order mark and the line break |
-| `reader_refusal.c` | keeps why a line is refused, in words and with its number |
-| `reader.c` | reads one value after the other |
+| `line.c` | takes off what a line has besides its text: the byte-order mark and the line break |
+| `status_codes.c` | has the sentence of each status |
+| `error.c` | fills the error of a call, and makes one sentence of it |
+| `read_all.c` | reads each line of a file, and gives its value to the function of the caller |
 | `write_record.c` | writes a value on a line of its own |
 
-So `ndjson_read_record()` in `reader.c` takes the next line of the file from libfile.
-`reader_line.c` takes the byte-order mark and the line break off, and what is left goes to libjson,
-which gives the value. When the line can't be read, is too long, is empty, has a zero byte or is no
-JSON, `reader_refusal.c` writes why, and the reading ends. `ndjson_write_record()` lets libjson
-write the whole text first, and then writes it as one line.
+So `ndjson_read_all()` in `read_all.c` takes the next line of the file from libfile. `line.c` takes
+the byte-order mark and the line break off, and what is left goes to libjson, which gives the value.
+When the line can't be read, is too long, is empty, has a zero byte or is no JSON, `error.c` writes
+why, and the reading ends. `ndjson_write_record()` lets libjson write the whole text first, and then
+writes it as one line.
 
 ## Upgrading
 
