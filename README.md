@@ -60,7 +60,7 @@ that uses libndjson doesn't need them:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.1.0) or later | the libraries above need it |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.1.0) or later | the libraries above need it |
 | [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.0.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.0.1) or later | finds the byte-order mark at the start of a file |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest) and
@@ -70,14 +70,14 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libndjson/releases). After the four
-libraries above, these commands install version 2.1.0:
+libraries above, these commands install version 3.0.0:
 
 1. Download the library and its headers:
 
    ```bash
-   VERSION=v2.1.0
-   sudo curl -fL https://github.com/adrian-tech-enthusiast/libndjson/releases/download/$VERSION/libndjson.so.2 -o /usr/local/lib/libndjson.so.2
-   sudo ln -sf libndjson.so.2 /usr/local/lib/libndjson.so
+   VERSION=v3.0.0
+   sudo curl -fL https://github.com/adrian-tech-enthusiast/libndjson/releases/download/$VERSION/libndjson.so.3 -o /usr/local/lib/libndjson.so.3
+   sudo ln -sf libndjson.so.3 /usr/local/lib/libndjson.so
    for header in ndjson ndjson_status_codes; do
      sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libndjson/$VERSION/include/$header.h -o /usr/local/include/$header.h
    done
