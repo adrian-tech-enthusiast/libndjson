@@ -152,9 +152,9 @@ static enum allocator_job_result read_long_line(void *context) {
     return (value_count == 1) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
   }
 
-  // The first reason is this library's, and the second is libjson's. libfile needs memory also to
-  // find the end of the file, so it can be missing behind the value too.
-  bool is_reason_right = strcmp(error.reason, "there is no memory left for the line") == 0 || strcmp(error.reason, "the memory is missing") == 0;
+  // This library has the same reason as libjson. libfile needs memory also to find the end of the
+  // file, so it can be missing behind the value too.
+  bool is_reason_right = (strcmp(error.reason, "there is not enough memory") == 0);
   bool is_place_right = error.line == value_count + 1 && error.column == 0 && error.system_error == 0;
   bool is_refused = status == NDJSON_NO_MEMORY && is_reason_right && is_place_right;
   return is_refused ? ALLOCATOR_JOB_FAILED : ALLOCATOR_JOB_WRONG;
