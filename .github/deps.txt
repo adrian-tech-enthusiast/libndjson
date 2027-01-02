@@ -4,6 +4,6 @@ libutf8 v1.1.0 public
 liballocator v4.2.2 public
 libstr v6.5.1 public
 libfile v4.3.1 public
-libjson v6.4.1 public
+libjson next public
 libprng v4.0.0 public tests
 libtest v4.0.2 public tests
