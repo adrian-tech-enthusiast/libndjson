@@ -162,7 +162,7 @@ static enum ndjson_status refuse_missing_line(const struct reading *reading, enu
     return refuse_long_line(reading, line_number);
   }
   if (system_error == ENOMEM) {
-    return ndjson_internal_refuse(reading->error, NDJSON_NO_MEMORY, line_number, "there is no memory left for the line");
+    return ndjson_internal_refuse(reading->error, NDJSON_NO_MEMORY, line_number, "there is not enough memory");
   }
   return ndjson_internal_refuse_system(reading->error, NDJSON_READ_FAILED, line_number, system_error);
 }

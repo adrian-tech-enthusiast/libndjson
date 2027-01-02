@@ -187,7 +187,7 @@ Error: line 3: it is empty.
 #include <ndjson.h>
 
 int main(void) {
-  // When the memory is missing, the object remembers it, and the call refuses it.
+  // When there is not enough memory, the object remembers it, and the call refuses it.
   struct json *city = json_object();
   json_add_text(city, "name", "Quito");
   json_add_int(city, "height", 2850);

@@ -43,7 +43,7 @@ static enum ndjson_status refuse_file(struct ndjson_error *error, enum file_stat
     return ndjson_internal_refuse(error, NDJSON_IN_USE, 0, "another program or thread is adding to the file");
   }
   if (file_status == FILE_NO_MEMORY) {
-    return ndjson_internal_refuse(error, NDJSON_NO_MEMORY, 0, "there is no memory left for the line");
+    return ndjson_internal_refuse(error, NDJSON_NO_MEMORY, 0, "there is not enough memory");
   }
   if (file_status == FILE_BAD_ARGUMENT) {
     // The path is there, and a line of libjson has no line break. What is left is the third one.

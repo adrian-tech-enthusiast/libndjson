@@ -341,7 +341,7 @@ static struct json* make_value_without_name(void) {
 static const struct refused_case refused_cases[] = {
   {"a value with a level too many", make_too_deep_value, NDJSON_TOO_LARGE, "arrays and objects lie too deep inside each other"},
   {"a number that is NaN", make_value_with_nan, NDJSON_NOT_FINITE, "the member \"height\" has a number that isn't finite"},
-  {"an array whose child had no memory", make_value_without_child, NDJSON_NO_MEMORY, "the memory is missing"},
+  {"an array whose child had no memory", make_value_without_child, NDJSON_NO_MEMORY, "there is not enough memory"},
   {"an object whose member has no name", make_value_without_name, NDJSON_BAD_ARGUMENT, "a child was added without a name or a value, or it is in a tree already"},
 };
 

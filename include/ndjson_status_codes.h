@@ -77,13 +77,13 @@ enum ndjson_status {
   NDJSON_WRONG_FORM = 5,
 
   /**
-   * The system could not read the file, or an earlier read or write on the stream has failed. The
+   * The system couldn't read the file, or an earlier read or write on the stream has failed. The
    * error has the system's number, when there is one.
    */
   NDJSON_READ_FAILED = 6,
 
   /**
-   * The system could not write, or an earlier read or write on the stream has failed. The error
+   * The system couldn't write, or an earlier read or write on the stream has failed. The error
    * has the system's number, when there is one.
    */
   NDJSON_WRITE_FAILED = 7,

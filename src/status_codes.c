@@ -36,9 +36,9 @@ const char* ndjson_status_text(enum ndjson_status status) {
     case NDJSON_WRONG_FORM:
       return "A line isn't one JSON value.";
     case NDJSON_READ_FAILED:
-      return "The system could not read the file.";
+      return "The system couldn't read the file.";
     case NDJSON_WRITE_FAILED:
-      return "The system could not write the file.";
+      return "The system couldn't write the file.";
     case NDJSON_CALLBACK_FAILED:
       return "The function of the caller refused a value.";
     case NDJSON_IN_USE:
