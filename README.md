@@ -50,10 +50,10 @@ You need a C compiler, such as `gcc` or `clang`. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [6.3.0](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v6.3.0) or later | builds the values, reads them from a text and writes them as one |
-| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [4.2.1](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v4.2.1) or later | reads the lines, and adds a line to a file |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.5.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.5.0) or later | copies and cuts the texts of an error; libjson and libfile need it too |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.2](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.2) or later | gives the memory, and lets your program replace where it comes from |
+| [libjson](https://github.com/adrian-tech-enthusiast/libjson#installation) | [6.4.1](https://github.com/adrian-tech-enthusiast/libjson/releases/tag/v6.4.1) or later | builds the values, reads them from a text and writes them as one |
+| [libfile](https://github.com/adrian-tech-enthusiast/libfile#installation) | [4.3.1](https://github.com/adrian-tech-enthusiast/libfile/releases/tag/v4.3.1) or later | reads the lines, and adds a line to a file |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.5.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.5.1) or later | copies and cuts the texts of an error; libjson and libfile need it too |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
 that uses libndjson doesn't need them:
@@ -61,7 +61,7 @@ that uses libndjson doesn't need them:
 | Library | Version | What it does here |
 |---|---|---|
 | [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | the libraries above need it |
-| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.0.2](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.0.2) or later | finds the byte-order mark at the start of a file |
+| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.1.0](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.1.0) or later | finds the byte-order mark at the start of a file |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest) and
 [libprng](https://github.com/adrian-tech-enthusiast/libprng), and `.github/build.sh` fetches them.
@@ -70,12 +70,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libndjson/releases). After the four
-libraries above, these commands install version 3.0.1:
+libraries above, these commands install version 3.0.2:
 
 1. Download the library and its headers:
 
    ```bash
-   VERSION=v3.0.1
+   VERSION=v3.0.2
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libndjson/releases/download/$VERSION/libndjson.so.3 -o /usr/local/lib/libndjson.so.3
    sudo ln -sf libndjson.so.3 /usr/local/lib/libndjson.so
    for header in ndjson ndjson_status_codes; do
